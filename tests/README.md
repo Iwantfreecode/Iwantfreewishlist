@@ -15,3 +15,6 @@ Last run 2026-11-12: unit 73, rules 101, ui_e2e 37, ui_look 17, ui_import 14, ui
 
 7. New 2026-11-12: `ui_offline_tick.py` (a tick that cannot be saved: offline = no tick and a plain message; bad connection = "Saving…" plus "Still saving…" message, finishes when back, really saved). Needs the emulators. `make_fixtures.py` makes the picture files that ui_e2e.py and ui_multi_pics.py upload (run it once per chat).
 Last run 2026-11-12 (after the offline fix): unit 76, ui_offline_tick 7, ui_e2e 37, ui_saving 7, ui_guest 19, ui_multi_pics 27, ui_look 17, ui_import 14, ui_money 11, ui_text_layout 6, ui_text_size 18. Not rerun: rules_cases (rules unchanged), ui_contrast (CSS unchanged).
+
+8. New 2026-11-27 (v3, service-test/): `ui_v3.py` (App layout tiles, item popup, highlight + limit, search, Featured tab, countdowns + "public" warning, share, back-to-top, 16px boxes, confetti, friend/guest ticks, claims, owner removes a claim, Plain text still works, 390/820/1440 px). Serve the repo root on :8123 first. `rules_cases_v3.mjs <path to firestore.rules>`: 35 cases for hl, added, countdown.
+Last run 2026-11-27: rules 101 + 35, unit 89, ui_v3 47. Not rerun on service/ (unchanged).

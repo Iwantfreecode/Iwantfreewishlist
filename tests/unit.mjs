@@ -37,7 +37,7 @@ eq('move down within group',moveInOrder(list,'i00',1),['i02','i01','i00']); eq('
 const m=mapOldItem({name:'X',price:4000,priceMax:null,approx:true,urls:['https://a.co/1','ftp://x'],note:'n',priority:'essential',tags:['Bag','bag'],repeat:'tag',imgs:['img/abc.jpg?v=12'],got:false},'https://iwantfreecode.github.io/Iwantfreewishlist/');
 eq('import picUrls',m.item.picUrls,['https://iwantfreecode.github.io/Iwantfreewishlist/img/abc.jpg']); eq('import repeat tag -> repTags',[m.item.repeat,m.repTagsAdd],['',['bag']]); eq('import essential kept',m.item.priority,'essential'); eq('import urls',m.item.urls,['https://a.co/1']);
 // item form
-eq('form fields complete',Object.keys(itemFromForm({name:' A ',price:'12',priority:'zzz'})).sort(),['approx','got','name','note','picUrl','picUrls','picV','picV1','price','priceMax','priority','repeat','tags','urls']);
+eq('form fields complete',Object.keys(itemFromForm({name:' A ',price:'12',priority:'zzz'})).sort(),['added','approx','got','hl','name','note','picUrl','picUrls','picV','picV1','price','priceMax','priority','repeat','tags','urls']);
 eq('form bad priority->want',itemFromForm({name:'A',priority:'zzz'}).priority,'want');
 eq('check empty name',checkItemInput({name:' '})!=='',true); eq('check bad link',checkItemInput({name:'a',picUrls:'https://ok.co/a.jpg\nhttp://x'})!=='',true);
 // multi pictures
@@ -112,4 +112,24 @@ bad=false; try { await getRate('THB','EUR',async()=>({ok:true,json:async()=>({ra
 eq('error: offline text (firestore)',friendlyError({code:'unavailable'}),'No connection. Try again.');
 eq('error: timeout text',friendlyError({code:'timeout'}),'This is taking too long. Check your connection and try again.');
 eq('error: unknown stays plain',friendlyError({code:'x'}),'Something went wrong. Please try again.');
+
+// ---- v3 (2026-11-27) ----
+import { searchHit, isNew, hlCount, storeName, daysLeft, cdPills, cleanCountdown, sanitizePrefs } from './logic.mjs';
+{ const prev = { name: 'x', hl: true, added: 111, picV: 5 };
+  const ed = itemFromForm({ name: 'y', priority: 'want' }, prev);
+  eq('edit keeps hl + added', [ed.hl, ed.added, ed.picV], [true, 111, 5]);
+  eq('edit can switch hl off', itemFromForm({ name: 'y', hl: false }, prev).hl, false);
+  const nw = itemFromForm({ name: 'z' }); eq('new item gets added now', nw.added > 1.7e12 && nw.hl === false, true); }
+eq('import gets added', mapOldItem({ name: 'a' }).item.added > 1.7e12, true);
+eq('search: name/note/tags, all words', [searchHit({ name: 'Black bag', note: 'leather', tags: ['travel'] }, 'bag LEATHER'), searchHit({ name: 'Black bag', note: '', tags: [] }, 'red'), searchHit({ name: 'a', note: '', tags: [] }, '  ')], [true, false, true]);
+eq('new badge: 7 days, not got', [isNew({ added: 1000 }, 1000 + 6 * 864e5), isNew({ added: 1000 }, 1000 + 8 * 864e5), isNew({ added: 1000, got: true }, 2000), isNew({}, 1)], [true, false, false, false]);
+eq('hl count per section, skips self', hlCount([{ id: 'a', hl: true, priority: 'want' }, { id: 'b', hl: true, priority: 'want' }, { id: 'c', hl: true, priority: 'must' }], 'want', 'a'), 1);
+eq('store names', ['https://www.shopee.co.th/x', 'https://uniqlo.com/th', 'https://shop.lazada.co.th/a', 'nope'].map(storeName), ['Shopee', 'Uniqlo', 'Lazada', '']);
+{ const now = new Date(2026, 10, 27);
+  eq('countdown days', [daysLeft({ date: '2026-11-27' }, now), daysLeft({ date: '2026-11-28' }, now), daysLeft({ date: '2026-11-01' }, now), daysLeft({ date: '2000-11-26', yearly: true }, now), daysLeft({ date: 'x' }, now)], [0, 1, null, 364, null]);
+  eq('pills: off = none; soonest first', [cdPills({ on: false, items: [{ label: 'a', date: '2026-12-01' }] }, now).length, cdPills({ on: true, items: [{ label: 'far', date: '2027-05-01' }, { label: 'soon', date: '2026-11-28' }] }, now)], [0, ['Tomorrow is soon!', '155 days until far']]);
+  eq('clean countdown: max 4, no empty dates, 40 chars', cleanCountdown({ on: 1, items: [{ label: 'x'.repeat(50), date: '2027-01-01', yearly: 1, extra: 1 }, { label: 'no date', date: '' }, ...Array(6).fill({ label: 'b', date: '2027-02-02' })] }),
+    { on: true, items: [{ label: 'x'.repeat(40), date: '2027-01-01', yearly: true }, { label: 'b', date: '2027-02-02', yearly: false }, { label: 'b', date: '2027-02-02', yearly: false }] }); }
+eq('prefs: hlMax 1-5 only, paper, cdOk', [sanitizePrefs({ hlMax: 9 }).hlMax, sanitizePrefs({ hlMax: 4 }).hlMax, sanitizePrefs({ paper: 'pink' }).paper, sanitizePrefs({ paper: 'cream' }).paper, sanitizePrefs({ cdOk: 'yes' }).cdOk], [2, 4, 'white', 'cream', false]);
+eq('prefs fit the rules (max 20 keys)', Object.keys(sanitizePrefs({})).length <= 20, true);
 console.log('UNIT',p,'pass',f,'fail');
