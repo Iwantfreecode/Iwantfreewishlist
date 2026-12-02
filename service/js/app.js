@@ -6,17 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261113h';
-import { getRate } from './rates.js?v=20261113h';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261127a';
+import { getRate } from './rates.js?v=20261127a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
-  DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX } from './logic.js?v=20261113h';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261113h';
-import { makeData } from './data.js?v=20261113h';
-import { runEffect } from './effect.js?v=20261113h';
-import { openViewer } from './viewer.js?v=20261113h';
-import { stackThumb } from './stack.js?v=20261113h';
+  DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261127a';
+import { tagHits, bigHits, allTags } from './tags.js?v=20261127a';
+import { makeData } from './data.js?v=20261127a';
+import { runEffect } from './effect.js?v=20261127a';
+import { openViewer } from './viewer.js?v=20261127a';
+import { stackThumb } from './stack.js?v=20261127a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -33,7 +34,8 @@ const D = makeData(db);
 const S = {
   imp: { text: '', rows: null, busy: false }, screen: 'loading', panel: 'list', user: null, profile: null,
   list: null, listId: null, ticks: [], msg: '', error: false, busy: false,
-  mode: 'signin', tab: 'all', reorder: false, editId: null, warn: null, pics: {}, picIdx: {}, saving: {}, showAuth: false, copied: false, showLook: false, confirmFx: false, showRename: false
+  mode: 'signin', tab: 'all', reorder: false, editId: null, warn: null, pics: {}, picIdx: {}, saving: {}, showAuth: false, copied: false, showLook: false, confirmFx: false, showRename: false,
+  q: '', sheetId: null, cd: null, cdWarn: false      // v3: search text, open item popup, countdown editor draft, "public" warning
 };
 // ---- appearance: saved on this device only, applied by setting CSS variables ----
 let fxStarted = false;
@@ -45,16 +47,17 @@ function applyPrefs() {
   if (prefs.theme === 'device') root.removeAttribute('data-theme'); else root.dataset.theme = prefs.theme;
   root.dataset.layout = prefs.layout;
   root.dataset.size = prefs.size;
+  root.dataset.paper = prefs.paper;
   const v = themeVars(prefs.scheme, dark);
   const set = (k, val) => root.style.setProperty(k, val);
   set('--accent', v.accent); set('--accent-ink', v.accentInk); set('--on-accent', v.onAccent); set('--soft', v.soft);
   set('--touch', v.touch); set('--touch-soft', v.touchSoft); set('--extra', v.extra); set('--extra-soft', v.extraSoft);
   set('--font', prefs.layout === 'text' ? "'Courier Prime', 'Courier New', monospace" : FONTS[prefs.font]);
-  set('--display', prefs.layout === 'text' ? "'Courier Prime', 'Courier New', monospace" : prefs.font === 'clean' ? "'Instrument Serif', Georgia, serif" : FONTS[prefs.font]);
-  if (prefs.font === 'clean' && !document.getElementById('sv-display')) {          // title font loads late; Georgia shows until then
-    document.head.append(h('link', { id: 'sv-display', rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Instrument+Serif&display=swap' }));
+  set('--display', prefs.layout === 'text' ? "'Courier Prime', 'Courier New', monospace" : prefs.font === 'clean' ? "'Fraunces', Georgia, serif" : FONTS[prefs.font]);
+  if (prefs.layout === 'app' && !document.getElementById('sv-display')) {          // App layout: big serif titles + typewriter labels. Georgia shows until loaded.
+    document.head.append(h('link', { id: 'sv-display', rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Courier+Prime:wght@400;700&display=swap' }));
   }
-  if (prefs.font !== 'clean' && !document.getElementById('sv-fonts')) {        // web fonts load only when someone picks one
+  if (!document.getElementById('sv-fonts')) {        // the other fonts load once (also used as samples on the Font buttons)
     document.head.append(h('link', { id: 'sv-fonts', rel: 'stylesheet',
       href: 'https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Dancing+Script:wght@500;700&family=Lora:wght@500;600&display=swap' }));
   }
@@ -99,7 +102,7 @@ function formSay(form, msg) {
   if (!el) { el = h('div', { class: 'msg error', role: 'status' }); form.parentElement.append(el); }
   el.className = 'msg error'; el.textContent = msg;
 }
-const go = (panel) => { S.panel = panel; S.msg = ''; render(); window.scrollTo(0, 0); };
+const go = (panel) => { S.panel = panel; S.msg = ''; if (panel !== 'list') S.sheetId = null; render(); window.scrollTo(0, 0); };
 
 // ---- derived data ---------------------------------------------------------------
 const itemsArr = () => S.list.order.filter((id) => S.list.items[id]).map((id) => ({ id, ...S.list.items[id] }));
@@ -205,12 +208,16 @@ async function saveItemForm(form, id) {
   const v = {
     name: form.name.value, price: form.price.value, priceMax: form.priceMax.value, approx: form.approx.checked,
     priority: form.priority.value, note: form.note.value, tags: form.tags.value, urls: form.urls.value,
-    repeat: form.repeat.checked, got: form.got.checked, picUrls: form.picUrls.value
+    repeat: form.repeat.checked, got: form.got.checked, picUrls: form.picUrls.value, hl: form.hl ? form.hl.checked : undefined
   };
   const bad = checkItemInput(v);
   if (bad) return formSay(form, bad);
+  if (v.hl && hlCount(itemsArr(), v.priority, id) >= prefs.hlMax) {
+    return formSay(form, 'That section already has ' + prefs.hlMax + ' highlighted. Turn one off there first, or raise the limit in Appearance.');
+  }
   const newId = id || nextItemId(S.list.items);
   if (!newId) return formSay(form, 'The list is full (100 items).');
+  const wasGot = !!(id && S.list.items[id] && S.list.items[id].got);
   try {
     const item = itemFromForm(v, S.list.items[newId] || {});
     // two upload slots: slot 0 is stored as iNN, slot 1 as iNN_1; a new version number each time keeps caches fresh
@@ -225,6 +232,7 @@ async function saveItemForm(form, id) {
       }
     }
     await D.saveItem(S.listId, S.list, newId, item);
+    if (item.got && !wasGot) S.fxNext = true;           // the list page shows a confetti burst after it draws
     S.panel = 'list'; say('Saved.');
   } catch (e) { formSay(form, friendlyError(e)); }
 }
@@ -329,6 +337,7 @@ async function doTick(item, tick) {
     const slow = setTimeout(() => say(SLOW_MSG), 15000);
     try { await D.writeMyTicks(S.listId, S.user, shownName(), open, sur); } finally { clearTimeout(slow); if (S.msg === SLOW_MSG) S.msg = ''; }
     S.ticks = withMine(fresh, open, sur); render();
+    if (tick) celebrate(S.fxFrom);
   } catch (e) {
     // Show what the server really has. If the server cannot be reached either, go back to the screen from before the tap:
     // a tick that was never saved must not stay on screen, or a friend would think the gift is claimed.
@@ -456,7 +465,8 @@ function homeNoList() {
 }
 
 // One list row: picture on the left, text in the middle. Friends tick on the right, the owner sees a plain circle on the left.
-function rowFor(it, c, ctxNow, owner) {
+// The tick button (or the owner's claim mark) for one item. Shared by list rows, tiles and the item popup.
+function leadFor(it, c, owner) {
   const claim = c[it.id], mine = !!(S.user && claim && claim.all.includes(S.user.uid));
   const taken = !!claim && !mine && it.repeat !== 'item';
   let lead;
@@ -468,9 +478,13 @@ function rowFor(it, c, ctxNow, owner) {
   } else if (taken) {
     lead = h('span', { class: 'tick', role: 'img', 'aria-label': 'Taken by someone' }, h('span', { class: 'on-other' }));
   } else {
-    lead = h('button', { class: 'tick', 'aria-label': (mine ? 'Untick ' : 'Tick ') + it.name, on: { click: () => tickAction(it, !mine) } },
+    lead = h('button', { class: 'tick', 'aria-label': (mine ? 'Untick ' : 'Tick ') + it.name, on: { click: (e) => { S.fxFrom = e.currentTarget.getBoundingClientRect(); tickAction(it, !mine); } } },
       h('span', { class: (mine ? 'on-mine' : '') + (S.saving[it.id] ? ' saving' : '') }));
   }
+  return { lead, claim, mine, taken };
+}
+function rowFor(it, c, ctxNow, owner) {
+  const { lead, claim, mine, taken } = leadFor(it, c, owner);
   const meta = [];
   if (it.tags.length) meta.push(it.tags.join(' · '));
   if (it.repeat === 'item') meta.push('can be bought many times');
@@ -597,7 +611,284 @@ function picSrc(it, p) {
 }
 function showPics(it, start, onClose) { openViewer(itemPics(it).map((p) => ({ load: () => picSrc(it, p) })), start, it.name + ' pictures', onClose); }
 
-function listScreen() {
+// =============================================================================================
+// App layout (v3 look): big serif title, progress ticks, tabs + search, a grid of picture tiles.
+// Tapping a tile opens the item popup. The Plain text layout keeps using listScreenText() unchanged.
+// =============================================================================================
+const motionOk = () => !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+// Pictures: remember each address once it is known, so a redraw shows it at once (no flicker).
+const srcMem = new Map();
+function setPicSrc(img, it, p) {
+  const k = p.url || S.listId + it.id + '_' + p.slot + ':' + p.v;
+  if (srcMem.has(k)) { img.src = srcMem.get(k); return; }
+  picSrc(it, p).then((src) => { if (src) { srcMem.set(k, src); img.src = src; } }).catch(() => {});
+}
+const firstLink = (it) => it.urls.find(isHttps) || '';
+
+// One tile. The whole tile is a button that opens the item popup; the tick sits in the top-right corner.
+function tileFor(it, c, owner) {
+  const { lead, claim, mine, taken } = leadFor(it, c, owner);
+  const pics = itemPics(it);
+  const ph = h('span', { class: 'ph' });
+  if (pics.length) {
+    const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
+    setPicSrc(img, it, pics[0]);
+    ph.append(img);
+  } else {                                                   // no picture: a soft color from the name + its first letter
+    ph.classList.add('noimg');
+    ph.style.setProperty('--h', hueOf(it.name));
+    ph.append(h('span', { class: 'none', 'aria-hidden': 'true' }, (Array.from(it.name.trim())[0] || '?').toUpperCase()));
+  }
+  const badge = it.got ? ['got', 'got it'] : owner && claim ? ['mine', 'claimed'] : mine ? ['mine', 'you’re buying']
+    : taken ? ['taken', 'taken'] : it.priority === 'must' ? ['', 'must have'] : null;
+  if (badge) ph.append(h('span', { class: 'badge ' + badge[0] }, badge[1]));
+  if (it.hl) ph.append(h('span', { class: 'hlmark', 'aria-label': 'highlighted' }, '★'));
+  if (isNew(it)) ph.append(h('span', { class: 'newmark' }, 'new'));
+  if (pics.length > 1) ph.append(h('span', { class: 'pcount' }, pics.length + ' pics'));
+  const store = storeName(firstLink(it));
+  const price = priceLabel(it, '~');
+  const open = h('button', { type: 'button', class: 'open', 'aria-label': it.name + (badge ? ', ' + badge[1] : ''),
+    on: { click: () => { S.sheetId = it.id; S.msg = ''; render(); } } },
+    ph, h('span', { class: 'tname' }, it.name),
+    price || store ? h('span', { class: 'tprice' }, [price, store].filter(Boolean).join(' · ')) : '');
+  return h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : ''), 'data-id': it.id },
+    open, owner ? '' : lead);                                 // friends tick from the corner; the owner sees claims in the popup
+}
+
+// Title words in masks, so they can rise in once when the page first opens.
+function bigTitle(text) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const el = h('h1', { class: 'apptitle', 'aria-label': text });
+  words.forEach((w, i) => { el.append(h('span', { class: 'mask', 'aria-hidden': 'true' }, h('span', { class: 'w', style: '--i:' + i }, w))); if (i < words.length - 1) el.append(' '); });
+  if (S.titleDone !== text && motionOk()) { el.classList.add('rise'); S.titleDone = text; }
+  return el;
+}
+
+async function shareList() {
+  const url = location.origin + location.pathname + '?l=' + S.listId;
+  if (navigator.share) {
+    try { await navigator.share({ title: S.list.title, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  copyLink();                                               // no share sheet (most computers): copy the link instead
+}
+
+function listScreen() { return prefs.layout === 'text' ? listScreenText() : listScreenApp(); }
+
+function listScreenApp() {
+  const owner = isOwner();
+  if (!S.list) return [topBar(S.user ? signOutBtn() : signInBtn()), h('h1', {}, 'List not found'), h('p', { class: 'muted' }, 'Check the link.'), msgBox()];
+  const right = S.user
+    ? h('span', {}, h('button', { class: 'link', on: { click: () => go('account') } }, 'Account'), isGuest() ? '' : signOutBtn())
+    : signInBtn();
+  const t = totalToGet(S.list), cNow = claims(), arr = itemsArr();
+  const out = [topBar(right)];
+
+  // hero: title, count line, one tick per item (filled = got), countdown pills
+  const n = Math.min(t.count, 80), on = t.count ? Math.round(t.got / t.count * n) : 0;
+  const pills = cdPills(S.list.countdown);
+  out.push(h('section', { class: 'hero' },
+    bigTitle(S.list.title),
+    h('p', { class: 'sub' }, t.count ? `${t.count} wants · ${t.got} got · ${listCur()}` : 'Nothing here yet.'),
+    n ? h('div', { class: 'ticks', role: 'progressbar', 'aria-label': 'Items got', 'aria-valuemin': 0, 'aria-valuemax': t.count, 'aria-valuenow': t.got },
+      Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '', style: '--i:' + i }))) : '',
+    pills.length ? h('div', { class: 'cds' }, pills.map((p) => h('span', { class: 'cd' }, p))) : '',
+    owner ? '' : h('p', { class: 'muted friendline' }, 'List by ' + (S.list.ownerName || 'someone') + '. Tick what you are buying, so nobody buys it twice.')));
+
+  // owner tools: the two things used most stay in view; the rest folds away (phone first)
+  if (owner) {
+    out.push(h('div', { class: 'ownerbar' },
+      h('button', { class: 'primary', on: { click: () => { S.editId = null; go('edit'); } } }, 'Add an item'),
+      h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : 'Share list')));
+    const more = h('details', { class: 'ownertools' }, h('summary', {}, 'List settings'),
+      h('button', { class: 'secondary', on: { click: () => { S.showRename = true; render(); } } }, 'Rename list'),
+      h('div', { class: 'seg' },
+        h('button', { 'aria-pressed': String(S.reorder), on: { click: () => { S.reorder = !S.reorder; render(); } } }, 'Reorder'),
+        h('button', { on: { click: () => go('tags') } }, 'Tags')),
+      h('button', { class: 'secondary', on: { click: openCd } }, 'Countdowns' + (S.list.countdown && S.list.countdown.on ? ': ON' : '')),
+      h('button', { class: 'secondary', on: { click: copyLink } }, S.copied ? 'Link copied ✓' : 'Copy share link'),
+      h('label', { class: 'field' }, 'List currency (prices are typed in this)',
+        h('select', { name: 'listcur', on: { change: (e) => D.saveCurrency(S.listId, S.list, e.target.value).then(render, (er) => say(friendlyError(er), true)) } },
+          Object.keys(CURRENCIES).map((c) => h('option', { value: c, selected: c === listCur() }, c)))),
+      GUESTS_ENABLED ? h('button', { class: 'secondary', 'aria-pressed': String(S.list.allowGuests === true), on: { click: toggleGuests } },
+        'Guests can tick without an account: ' + (S.list.allowGuests === true ? 'ON' : 'OFF')) : '',
+      h('button', { class: 'secondary', on: { click: () => { S.imp = { text: '', rows: null, busy: false }; go('import'); } } }, 'Import items'),
+      t.count ? '' : h('button', { class: 'secondary', on: { click: importOld } }, 'Import my old wishlist'));
+    if (S.toolsOpen || S.reorder) more.open = true;
+    more.addEventListener('toggle', () => { S.toolsOpen = more.open; });
+    out.push(more);
+  } else {
+    out.push(h('div', { class: 'ownerbar' }, h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : 'Share this list')));
+  }
+  out.push(S.showAuth && !S.user ? '' : msgBox());
+  if (!owner && S.list.items && S.list.order.length) {
+    const mw = h('details', { class: 'moneywrap' }, h('summary', {}, 'Prices and budget' + (Number(S.budget) > 0 ? ': up to ' + S.budget : '')), moneyBox());
+    if (S.moneyOpen) mw.open = true;
+    mw.addEventListener('toggle', () => { S.moneyOpen = mw.open; });
+    out.push(mw);
+  }
+  if (!owner && S.user && S.profile) {
+    out.push(h('p', { class: 'muted small' }, isGuest()
+      ? 'You are a guest. The owner sees "someone" on items you tick. You can switch an item to your name (' + shownName() + ', marked as guest) in its popup.'
+      : 'The owner sees "someone" on items you tick. You can switch an item to your name (' + shownName() + ') in its popup.'));
+  }
+
+  // tabs (+ ★ Featured when something is highlighted) and search
+  const anyHl = arr.some((i) => i.hl && !i.got);
+  const tabs = [['all', 'All'], ...(anyHl ? [['featured', '★ Featured']] : []), ...PRIORITIES.filter(([k]) => arr.some((i) => !i.got && i.priority === k)), ['got', 'Got']];
+  if (!tabs.some(([k]) => k === S.tab)) S.tab = 'all';
+  out.push(h('div', { class: 'tools' },
+    h('nav', { class: 'tabs', 'aria-label': 'Filter' }, tabs.map(([k, label]) =>
+      h('button', { type: 'button', 'aria-pressed': String(S.tab === k), on: { click: () => { S.tab = k; render(); } } }, label))),
+    h('label', { class: 'search' }, h('span', { class: 'vh' }, 'Search'),
+      h('input', { type: 'search', name: 'q', 'data-keep': 'q', placeholder: 'Search', value: S.q, autocomplete: 'off', enterkeyhint: 'search',
+        on: { input: (e) => { S.q = e.target.value; render(); } } }))));
+
+  const inTab = S.tab === 'got' ? arr.filter((i) => i.got)
+    : S.tab === 'featured' ? arr.filter((i) => i.hl && !i.got)
+    : arr.filter((i) => !i.got && (S.tab === 'all' || i.priority === S.tab));
+  const found = inTab.filter((i) => searchHit(i, S.q));
+  const shown = found.filter(underBudget), hidden = found.length - shown.length;
+  const list = h('div', { class: 'grid-list' });
+  for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
+    list.append(h('div', { class: 'sec' }, h('h2', {}, g.title), h('span', { class: 'n' }, String(g.items.length)), h('span', { class: 'r' })),
+      h('ul', { class: 'grid' }, g.items.map((it) => tileFor(it, cNow, owner))));
+  }
+  out.push(list);
+  if (S.reorder && owner) out.push(h('p', { class: 'warn' }, 'Reorder: open an item and use ▲ ▼ in its popup.'));
+  if (hidden) out.push(h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ', h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')));
+  if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.'));
+  return out;
+}
+
+// ---- the item popup: pictures on top, then the same details, tick, name switch and Edit as the list row ----
+function sheetDialog() {
+  if (!S.sheetId || S.screen !== 'list' || S.panel !== 'list' || prefs.layout === 'text') return '';
+  if (!S.list || !S.list.items[S.sheetId]) { S.sheetId = null; return ''; }
+  const it = { id: S.sheetId, ...S.list.items[S.sheetId] }, owner = isOwner(), c = claims();
+  const close = () => { S.sheetId = null; render(); };
+  const pics = itemPics(it);
+  const gal = pics.length ? h('div', { class: 'gal' }, h('div', { class: 'strip' }, pics.map((p, i) => {
+    const img = h('img', { alt: it.name + (pics.length > 1 ? ` (${i + 1} of ${pics.length})` : ''), tabindex: '0', role: 'button',
+      on: { click: () => showPics(it, i), keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showPics(it, i); } } } });
+    setPicSrc(img, it, p); return img;
+  })), pics.length > 1 ? h('span', { class: 'cnt' }, pics.length + ' pics · tap to zoom') : h('span', { class: 'cnt' }, 'tap to zoom')) : '';
+  // one clear button for friends, instead of a small circle
+  const { mine, taken } = leadFor(it, c, owner);
+  let act = '';
+  if (!owner) {
+    if (!S.user || !S.profile) act = h('button', { class: 'primary', on: { click: () => { S.showAuth = true; render(); } } }, 'Sign in to tick this');
+    else if (taken) act = '';                           // the details above already say someone is buying it
+    else act = h('button', { class: mine ? 'secondary' : 'primary', disabled: !!S.saving[it.id],
+      on: { click: (e) => { S.fxFrom = e.currentTarget.getBoundingClientRect(); tickAction(it, !mine); } } },
+      S.saving[it.id] ? 'Saving…' : mine ? 'Untick (I’m not buying it)' : 'I’ll buy this');
+  }
+  const store = storeName(firstLink(it));
+  return h('div', { class: 'scrim', on: { click: (e) => { if (e.target === e.currentTarget) close(); } } },
+    h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': it.name, tabindex: '-1' },
+      h('button', { class: 'sx', type: 'button', 'aria-label': 'Close', on: { click: close } }, '×'),
+      gal, rowFor(it, c, ctx(), owner),
+      store ? h('p', { class: 'muted small' }, 'Shop: ' + store) : '',
+      h('div', { class: 'actions' }, act, h('button', { class: 'secondary', on: { click: close } }, 'Close'))));
+}
+
+// ---- countdowns (owner only, optional). Edited as a draft; saved with one button. ----
+function openCd() {
+  const cd = S.list.countdown || { on: false, items: [] };
+  S.cd = { on: !!cd.on, items: cd.items.map((e) => ({ ...e })) };
+  if (!S.cd.items.length) S.cd.items.push({ label: 'my birthday', date: '', yearly: true });
+  render();
+}
+async function saveCd(skipWarn) {
+  const clean = cleanCountdown(S.cd);
+  if (clean.on && !clean.items.length) return say('Pick a date for at least one countdown, or switch countdowns off.', true);
+  if (clean.on && !prefs.cdOk && !skipWarn) { S.cdWarn = true; return render(); }       // first time: "this is public"
+  try { await D.saveCountdown(S.listId, S.list, clean); S.cd = null; S.cdWarn = false; say('Countdowns saved.'); }
+  catch (e) { say(friendlyError(e), true); }
+}
+function cdDialog() {
+  if (!S.cd) return '';
+  const d = S.cd;
+  const rows = d.items.map((e, i) => h('div', { class: 'cdrow' },
+    field('What for', 'cdl' + i, { value: e.label, maxlength: 40, placeholder: 'my birthday', on: { change: (ev) => { e.label = ev.target.value; } } }),
+    field('Date', 'cdd' + i, { type: 'date', value: e.date, on: { change: (ev) => { e.date = ev.target.value; } } }),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!e.yearly, on: { change: (ev) => { e.yearly = ev.target.checked; } } }), ' Every year'),
+    h('button', { class: 'link danger', type: 'button', on: { click: () => { d.items.splice(i, 1); render(); } } }, 'Remove')));
+  return h('div', { class: 'overlay', role: 'dialog', 'aria-label': 'Countdowns' },
+    h('div', { class: 'dialog' },
+      h('h1', {}, 'Countdowns'),
+      h('p', { class: 'warn' }, 'Optional. Up to ' + CD_MAX + '. They show under your list title, soonest first. A yearly date moves to next year after it passes; a one-time date disappears.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.on, on: { change: (ev) => { d.on = ev.target.checked; } } }), ' Show countdowns'),
+      rows,
+      d.items.length < CD_MAX ? h('button', { class: 'secondary', type: 'button', on: { click: () => { d.items.push({ label: '', date: '', yearly: true }); render(); } } }, 'Add a countdown') : '',
+      h('button', { class: 'primary', on: { click: () => saveCd(false) } }, 'Save'),
+      h('button', { class: 'secondary', on: { click: () => { S.cd = null; render(); } } }, 'Cancel'),
+      msgBox()));
+}
+function cdWarnDialog() {
+  if (!S.cdWarn) return '';
+  return h('div', { class: 'overlay', role: 'alertdialog', 'aria-label': 'Countdowns are public' },
+    h('div', { class: 'dialog' },
+      h('h1', {}, 'Countdowns are public'),
+      h('p', { class: 'bigtext' }, 'Anyone with your share link can see the countdown labels and dates.'),
+      h('p', { class: 'warn' }, 'Use labels you are happy for friends to see, like "my birthday".'),
+      h('button', { class: 'primary', on: { click: () => { S.cdWarn = false; setPrefs({ cdOk: true }); saveCd(true); } } }, 'OK, save them'),
+      h('button', { class: 'secondary', on: { click: () => { S.cdWarn = false; render(); } } }, 'Cancel')));
+}
+
+// ---- a small confetti burst (a friend ticks an item, or the owner marks one as got) ----
+function celebrate(r) {
+  if (!motionOk() || !Element.prototype.animate) return;
+  const box = r || { left: innerWidth / 2 - 20, top: innerHeight / 2 - 20, width: 40, height: 40 };
+  const layer = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+  document.body.append(layer);
+  const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+  const cols = ['#FF8FCB', '#FFD166', '#6EC5B8', '#7AA2D6', '#B79CED', '#FF9F68'];
+  for (let i = 0; i < 28; i++) {
+    const p = h('i'), w = 6 + Math.random() * 5, ht = 8 + Math.random() * 8;
+    p.style.cssText = `left:${cx}px;top:${cy}px;width:${w}px;height:${ht}px;background:${cols[i % cols.length]}`;
+    layer.append(p);
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.3, v = 90 + Math.random() * 150;
+    const dx = Math.cos(a) * v, dy = Math.sin(a) * v, rot = (Math.random() - 0.5) * 720;
+    p.animate([
+      { transform: 'translate(-50%,-50%)', opacity: 1 },
+      { transform: `translate(${dx}px,${dy}px) rotate(${rot / 2}deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx * 1.3}px,${dy + 220 + Math.random() * 120}px) rotate(${rot}deg)`, opacity: 0 }
+    ], { duration: 1000 + Math.random() * 500, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' });
+  }
+  setTimeout(() => layer.remove(), 1700);
+}
+
+// ---- back to top: a round button after scrolling down a few screens (lives outside render) ----
+const toTop = h('button', { class: 'totop', type: 'button', 'aria-label': 'Back to top', hidden: true,
+  on: { click: () => window.scrollTo({ top: 0, behavior: motionOk() ? 'smooth' : 'auto' }) } });
+toTop.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+document.body.append(toTop);
+const onScroll = () => {
+  toTop.hidden = !(window.scrollY > 900 && S.screen === 'list' && S.panel === 'list');
+  document.documentElement.classList.toggle('scrolled', window.scrollY > 240);
+};
+window.addEventListener('scroll', onScroll, { passive: true });
+
+// Esc closes the item popup (the picture viewer handles its own Esc first).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.defaultPrevented || document.getElementById('viewer')) return;   // the viewer handled it
+  if (S.cdWarn) { S.cdWarn = false; render(); } else if (S.cd) { S.cd = null; render(); } else if (S.sheetId) { S.sheetId = null; render(); }
+});
+
+// Tiles slide up once, the first time they come into view (never again on a redraw).
+const seenTiles = new Set();
+const io = 'IntersectionObserver' in window ? new IntersectionObserver((list) => {
+  for (const en of list) if (en.isIntersecting) { en.target.classList.add('in'); seenTiles.add(en.target.dataset.id); io.unobserve(en.target); }
+}, { rootMargin: '0px 0px -8% 0px' }) : null;
+function revealTiles(root) {
+  const tiles = root.querySelectorAll('.tile');
+  if (!io || !motionOk()) { tiles.forEach((t) => seenTiles.add(t.dataset.id)); return; }
+  io.disconnect();
+  tiles.forEach((t) => { if (!seenTiles.has(t.dataset.id)) { t.classList.add('rv'); io.observe(t); } });
+}
+
+function listScreenText() {
   const owner = isOwner();
   const out = [], side = [];
   if (!S.list) return [topBar(S.user ? signOutBtn() : signInBtn()), h('h1', {}, 'List not found'), h('p', { class: 'muted' }, 'Check the link.'), msgBox()];
@@ -664,17 +955,22 @@ function lookDialog() {
           h('span', { class: 'dots' }, h('i', { style: 'background:' + v.accent }), h('i', { style: 'background:' + v.touch }), h('i', { style: 'background:' + v.extra })), name);
       })),
       h('h2', {}, h('span', {}, 'Font')),
-      seg('font', [['clean', 'Clean'], ['type', 'Typewriter'], ['cursive', 'Cursive'], ['serif', 'Serif']]),
+      h('div', { class: 'seg' }, [['clean', 'Clean'], ['type', 'Typewriter'], ['cursive', 'Cursive'], ['serif', 'Serif']].map(([v, label]) =>
+        h('button', { type: 'button', style: 'font-family:' + FONTS[v].replace(/"/g, "'"), 'aria-pressed': String(prefs.font === v), on: { click: () => setPrefs({ font: v }) } }, label))),
       h('h2', {}, h('span', {}, 'Text size')),
       h('div', { class: 'seg sizes' }, TEXT_SIZES.map(([v, label, px]) =>
         h('button', { type: 'button', style: 'font-size:' + px + 'px', 'aria-pressed': String(prefs.size === v), on: { click: () => setPrefs({ size: v }) } }, label))),
       h('h2', {}, h('span', {}, 'Layout')), seg('layout', [['app', 'App'], ['text', 'Plain text']]),
+      prefs.layout === 'app' ? [h('h2', {}, h('span', {}, 'Paper (light mode)')), seg('paper', [['white', 'White'], ['cream', 'Cream']])] : '',
+      isOwner() ? [h('h2', {}, h('span', {}, 'Highlighted items per section')),
+        seg('hlMax', [1, 2, 3, 4, 5].map((k) => [k, String(k)])),
+        h('p', { class: 'muted small' }, 'Highlighted items show bigger, with a ★, and get their own ★ Featured tab.')] : '',
       h('h2', {}, h('span', {}, 'Page build effect')),
       h('div', { class: 'seg' }, [[false, 'Off'], [true, 'On']].map(([v, label]) =>
         h('button', { type: 'button', 'aria-pressed': String(prefs.effect === v),
           on: { click: () => { if (v && !prefs.effect) { S.confirmFx = true; render(); } else if (!v) setPrefs({ effect: false }); } } }, label))),
       h('p', { class: 'muted small' }, 'Cursors build the page when it opens. It uses more data and battery, can feel confusing or slow, and may cause other display problems. Takes effect the next time you open the page.'),
-      h('button', { class: 'secondary', on: { click: () => setPrefs({ ...DEFAULT_PREFS, shown: prefs.shown }) } }, 'Reset to Rose')));
+      h('button', { class: 'secondary', on: { click: () => setPrefs({ ...DEFAULT_PREFS, shown: prefs.shown, cdOk: prefs.cdOk }) } }, 'Reset to Rose')));
 }
 
 function renameDialog() {
@@ -738,6 +1034,7 @@ function warnBox() {
       h('button', { class: 'secondary', on: { click: () => { S.warn = null; render(); } } }, 'Go back')));
 }
 
+const hlInfo = (pri, id) => hlCount(itemsArr(), pri, id) + ' of ' + prefs.hlMax + ' highlights used in this section (limit set in Appearance).';
 function editScreen() {
   const id = S.editId, it = id ? S.list.items[id] : null;
   const form = h('form', { on: { submit: (e) => { e.preventDefault(); saveItemForm(e.target, id); } } },
@@ -757,7 +1054,10 @@ function editScreen() {
     it && it.picV1 ? check('Remove uploaded picture 2', 'removePic2', false) : '',
     check('Can be bought many times', 'repeat', it && it.repeat === 'item'),
     check('Got it already', 'got', it && it.got),
+    check('Highlight (show bigger, with a ★)', 'hl', it && it.hl),
+    h('p', { class: 'warn hlinfo' }, hlInfo(it ? it.priority : 'want', id)),
     h('button', { class: 'primary', type: 'submit' }, 'Save'));
+  form.priority.addEventListener('change', () => { form.querySelector('.hlinfo').textContent = hlInfo(form.priority.value, id); });
   return [topBar(backBtn()), h('h1', {}, it ? 'Edit item' : 'Add an item'), form,
     it ? h('button', { class: 'secondary danger', on: { click: () => { if (confirm('Delete this item?')) deleteItem(id); } } }, 'Delete item') : '', msgBox()];
 }
@@ -879,10 +1179,22 @@ function render() {
       : S.panel === 'account' && S.profile ? accountScreen() : listScreen();
   } else content = [h('p', { class: 'loading' }, 'Loading…')];
   if (!(S.screen === 'list' && S.panel === 'list')) content = [h('div', { class: 'narrow' }, content)];   // forms stay narrow on wide screens
-  content.push(warnBox(), authDialog(), lookDialog(), fxConfirm(), renameDialog(), clearClaimDialog());
+  content.push(sheetDialog(), cdDialog(), cdWarnDialog(), warnBox(), authDialog(), lookDialog(), fxConfirm(), renameDialog(), clearClaimDialog());
   if (prefs.effect && S.screen === 'list' && !fxStarted) { fxStarted = true; requestAnimationFrame(() => runEffect()); }
-  root.dataset.view = S.screen === 'list' && S.panel === 'list' && isOwner() ? 'owner' : 'other';
+  const appList = S.screen === 'list' && S.panel === 'list' && prefs.layout === 'app';
+  root.dataset.view = appList ? 'app' : S.screen === 'list' && S.panel === 'list' && isOwner() ? 'owner' : 'other';
+  // The page is rebuilt on every change. Remember what must survive: the focused box (+ caret) and the popup's scroll.
+  const act = document.activeElement, keep = act && act.dataset && act.dataset.keep;
+  const caret = keep && typeof act.selectionStart === 'number' ? [act.selectionStart, act.selectionEnd] : null;
+  const oldSheet = root.querySelector('.sheet'), sheetTop = oldSheet ? oldSheet.scrollTop : 0;
   root.replaceChildren(...content);
+  if (keep) { const el = root.querySelector(`[data-keep="${keep}"]`); if (el) { el.focus({ preventScroll: true }); if (caret) try { el.setSelectionRange(...caret); } catch (e) { /* not a text box */ } } }
+  const sheet = root.querySelector('.sheet');
+  if (sheet) { if (oldSheet) sheet.scrollTop = sheetTop; else { sheet.classList.add('enter'); sheet.focus({ preventScroll: true }); } }
+  document.documentElement.classList.toggle('lock', !!(sheet || root.querySelector('.overlay')));
+  if (appList) revealTiles(root);
+  if (S.fxNext && appList) { S.fxNext = false; requestAnimationFrame(() => celebrate()); }
+  onScroll();
 }
 applyPrefs();
 render();

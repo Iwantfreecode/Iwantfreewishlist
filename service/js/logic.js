@@ -143,7 +143,9 @@ export function itemFromForm(v, prev = {}) {
     picUrl: '',                                   // old single link; new saves use picUrls
     picUrls: parsePicUrls(v.picUrls),
     picV: prev.picV || 0,
-    picV1: prev.picV1 || 0
+    picV1: prev.picV1 || 0,
+    hl: v.hl === undefined ? !!prev.hl : !!v.hl,    // highlight: shown bigger in the App layout
+    added: prev.added || Date.now()                 // when it was first added (for the "new" badge); never changes after
   };
 }
 
@@ -185,7 +187,7 @@ export function mapOldItem(old, baseUrl) {
       urls: parseUrls((old.urls || []).join('\n')), note: String(old.note || '').slice(0, 500),
       priority: PRIORITIES.some(([k]) => k === old.priority) ? old.priority : 'want',
       tags, repeat: old.repeat === 'item' ? 'item' : '', got: !!old.got,
-      picUrl: '', picUrls, picV: 0, picV1: 0
+      picUrl: '', picUrls, picV: 0, picV1: 0, added: Date.now()
     },
     repTagsAdd: old.repeat === 'tag' ? tags.map(normTagKey) : []
   };
@@ -205,7 +207,7 @@ const THEMES = {
 };
 export const THEME_NAMES = Object.keys(THEMES);
 export const themeVars = (name, dark) => (THEMES[name] || THEMES.Rose)[dark ? 'dark' : 'light'];
-export const DEFAULT_PREFS = { theme: 'device', scheme: 'Rose', font: 'clean', layout: 'app', size: 'medium', effect: false, shown: '' };
+export const DEFAULT_PREFS = { theme: 'device', scheme: 'Rose', font: 'clean', layout: 'app', size: 'medium', effect: false, shown: '', paper: 'white', hlMax: 2, cdOk: false };
 export const TEXT_SIZES = [['small', 'Small', 14], ['medium', 'Medium', 17], ['large', 'Large', 20], ['xl', 'Super large', 24]];   // [key, label, preview px]
 export const FONTS = {
   clean: "-apple-system, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif",
@@ -222,6 +224,10 @@ export function sanitizePrefs(x) {
   if (x && ['app', 'text'].includes(x.layout)) o.layout = x.layout;
   if (x && TEXT_SIZES.some(([k]) => k === x.size)) o.size = x.size;
   if (x && x.effect === true) o.effect = true;
+  if (x && ['white', 'cream'].includes(x.paper)) o.paper = x.paper;
+  if (x && Number.isInteger(x.hlMax) && x.hlMax >= 1 && x.hlMax <= 5) o.hlMax = x.hlMax;
+  if (x && x.cdOk === true) o.cdOk = true;          // the owner has seen "countdown labels are public"
+
   if (x && typeof x.shown === 'string') o.shown = x.shown.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20);
   return o;
 }
@@ -397,4 +403,64 @@ export function parseImport(text) {
     }
   }
   return rows.filter((r) => r.name).slice(0, IMPORT_MAX).map((r) => ({ ...r, urls: r.urls.slice(0, 3), tags: r.tags.slice(0, 5) }));
+}
+
+// ---- v3 extras -----------------------------------------------------------------
+
+// Search: the words typed must appear in the name, the note or a tag (any order, any case).
+export function searchHit(it, q) {
+  const words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = [it.name, it.note, ...(it.tags || [])].join(' ').toLowerCase();
+  return words.every((w) => hay.includes(w));
+}
+
+// "new" badge: added in the last 7 days and not got yet.
+export const isNew = (it, now = Date.now()) => !!it.added && !it.got && now - it.added < 7 * 864e5;
+
+// Highlighted items in one section (priority), not counting skipId.
+export const hlCount = (items, priority, skipId) => items.filter((x) => x.hl && x.priority === priority && x.id !== skipId).length;
+
+// Shop name from a link: https://www.shopee.co.th/abc -> "Shopee". Two-part endings (co.th, com.au...) are skipped.
+export function storeName(url) {
+  let host;
+  try { host = new URL(url).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; }
+  const parts = host.split('.');
+  if (parts.length < 2) return '';
+  const two = /^(co|com|net|org|ac|go|or|in)$/.test(parts[parts.length - 2]) && parts.length > 2;
+  const main = parts[parts.length - (two ? 3 : 2)];
+  return main ? main.charAt(0).toUpperCase() + main.slice(1) : '';
+}
+
+// A number 0..359 from a name, so an item with no picture always gets the same soft color.
+export function hueOf(t) { let h = 0; for (const ch of String(t)) h = (h * 31 + ch.codePointAt(0)) % 360; return h; }
+
+// ---- countdowns (owner only, optional; saved on the list, so friends see them) ----
+export const CD_MAX = 4;
+// Days until a countdown. A yearly date that passed moves to next year. A one-time date that passed gives null (hidden).
+export function daysLeft(e, now = new Date()) {
+  if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) return null;
+  const [y, m, d] = e.date.split('-').map(Number);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let t = new Date(y, m - 1, d);
+  if (isNaN(t)) return null;
+  while (e.yearly && t < today) t = new Date(t.getFullYear() + 1, m - 1, d);
+  const n = Math.round((t - today) / 864e5);
+  return n < 0 ? null : n;
+}
+export function cdLine(e, n) {
+  const name = e.label || 'the day';
+  return n === 0 ? 'Today is ' + name + '!' : n === 1 ? 'Tomorrow is ' + name + '!' : n + ' days until ' + name;
+}
+// Pills to show: only when on, soonest first, passed one-time dates left out.
+export function cdPills(cd, now = new Date()) {
+  if (!cd || !cd.on || !Array.isArray(cd.items)) return [];
+  return cd.items.map((e) => ({ e, n: daysLeft(e, now) })).filter((x) => x.n !== null).sort((a, b) => a.n - b.n).map((x) => cdLine(x.e, x.n));
+}
+// Clean a countdown before saving: the exact shape the rules accept.
+export function cleanCountdown(cd) {
+  const items = (cd && Array.isArray(cd.items) ? cd.items : []).slice(0, CD_MAX)
+    .map((e) => ({ label: String(e.label || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? e.date : '', yearly: !!e.yearly }))
+    .filter((e) => e.date);
+  return { on: !!(cd && cd.on), items };
 }

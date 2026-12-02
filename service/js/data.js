@@ -3,8 +3,8 @@ import {
   doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, collectionGroup,
   query, where, serverTimestamp, deleteField
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261113h';
-import { normTag } from './tags.js?v=20261113h';
+import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261127a';
+import { normTag } from './tags.js?v=20261127a';
 
 export function makeData(db) {
   const listRef = (id) => doc(db, 'lists', id);
@@ -95,6 +95,11 @@ export function makeData(db) {
     await updateDoc(listRef(listId), { currency: code, lastId: list.lastId, updatedAt: serverTimestamp() });
     list.currency = code;
   }
+  // Countdowns (owner only). The list's items do not change, so lastId stays the same (the rules check this).
+  async function saveCountdown(listId, list, countdown) {
+    await updateDoc(listRef(listId), { countdown, lastId: list.lastId, updatedAt: serverTimestamp() });
+    list.countdown = countdown;
+  }
   // Owner removes the claim(s) on one item. Other items in the same tick doc stay. (The rules allow only this.)
   async function clearClaims(listId, itemId) {
     const snap = await getDocs(query(ticksCol(listId), where('v', '==', 2)));
@@ -168,5 +173,5 @@ export function makeData(db) {
   }
 
   return { getProfile, savePrefs, saveTitle, getList, reserveName, createList, saveItem, removeItem, saveOrder, saveTagSettings,
-    loadTicks, writeMyTicks, saveGuests, saveCurrency, clearClaims, savePic, loadPic, deletePic, importOld, deleteMyTicks, deleteMyData };
+    loadTicks, writeMyTicks, saveGuests, saveCurrency, saveCountdown, clearClaims, savePic, loadPic, deletePic, importOld, deleteMyTicks, deleteMyData };
 }
