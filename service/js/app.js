@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261204a';
-import { getRate } from './rates.js?v=20261204a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261204b';
+import { getRate } from './rates.js?v=20261204b';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261204a';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261204a';
-import { makeData } from './data.js?v=20261204a';
-import { runEffect } from './effect.js?v=20261204a';
-import { openViewer } from './viewer.js?v=20261204a';
-import { stackThumb } from './stack.js?v=20261204a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261204b';
+import { tagHits, bigHits, allTags } from './tags.js?v=20261204b';
+import { makeData } from './data.js?v=20261204b';
+import { runEffect } from './effect.js?v=20261204b';
+import { openViewer } from './viewer.js?v=20261204b';
+import { stackThumb } from './stack.js?v=20261204b';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -661,8 +661,10 @@ function tileFor(it, c, owner) {
     on: { click: () => { S.sheetId = it.id; S.msg = ''; render(); } } },
     ph, h('span', { class: 'tname' }, it.name),
     price || store ? h('span', { class: 'tprice' }, [price, store].filter(Boolean).join(' · ')) : '');
-  return h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : ''), 'data-id': it.id },
-    open, owner ? starBtn(it) : lead);                        // friends tick from the corner; the owner gets the highlight star
+  const li = h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : '') + (owner && S.reorder ? ' dragmode' : ''), 'data-id': it.id },
+    open, owner ? (S.reorder ? dragHandle() : starBtn(it)) : lead);   // friends tick; the owner gets the star (or the ⠿ sign in Reorder)
+  if (owner && S.reorder) armDrag(li);
+  return li;
 }
 
 // A short note at the bottom of the screen (for taps far down the page, where the top message box can't be seen).
@@ -690,6 +692,78 @@ async function toggleHl(it) {
   try { await D.saveItem(S.listId, S.list, id, { ...item, hl: turnOn }); S.msg = ''; }
   catch (e) { toast(friendlyError(e)); }
   delete S.saving['hl' + id]; render();
+}
+
+// ---- drag to reorder (owner, Reorder on). The whole tile is the handle. ----
+// Finger: hold a tile ~0.3 s to pick it up (a quick swipe still scrolls). Mouse: press and move.
+// The tile floats under the finger, a dashed gap shows where it lands; letting go saves once. Moves stay within a section.
+function dragHandle() { return h('span', { class: 'drag', 'aria-hidden': 'true' }, '⠿'); }
+const HOLD_MS = 300, SLOP = 10;
+function armDrag(li) {
+  li.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || S.dragging) return;
+    const sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';
+    let timer = 0;
+    const cancel = () => { clearTimeout(timer); li.classList.remove('arming'); off(); };
+    const early = (ev) => {
+      const far = Math.hypot(ev.clientX - sx, ev.clientY - sy) > (touch ? SLOP : 5);
+      if (!far) return;
+      if (touch) cancel();                      // moved before the hold finished: it's a scroll, not a drag
+      else { cancel(); startDrag(li, ev, sx, sy); }
+    };
+    const off = () => { li.removeEventListener('pointermove', early); li.removeEventListener('pointerup', cancel); li.removeEventListener('pointercancel', cancel); };
+    li.addEventListener('pointermove', early); li.addEventListener('pointerup', cancel); li.addEventListener('pointercancel', cancel);
+    if (touch) {
+      li.classList.add('arming');
+      timer = setTimeout(() => { off(); li.classList.remove('arming'); if (navigator.vibrate) navigator.vibrate(10); startDrag(li, e, sx, sy); }, HOLD_MS);
+    }
+  });
+  li.addEventListener('contextmenu', (e) => e.preventDefault());        // no "save image" menu on a long press
+  li.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true);   // in Reorder, a tap does not open the popup
+  // While dragging, stop the page from scrolling under the finger (iPhone needs this on touchmove).
+  li.addEventListener('touchmove', (e) => { if (S.dragging) e.preventDefault(); }, { passive: false });
+}
+function startDrag(li, e, sx, sy) {
+  const grid = li.parentElement, r = li.getBoundingClientRect(), before = [...grid.children].map((x) => x.dataset.id);
+  try { li.setPointerCapture(e.pointerId); } catch (er) { /* pointer already gone */ }
+  S.dragging = true;
+  const gap = h('li', { class: 'tile gap' + (li.classList.contains('hl') ? ' hl' : ''), style: `height:${r.height}px` });
+  li.after(gap);
+  Object.assign(li.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+  li.classList.add('dragging');
+  const off = { x: sx - r.left, y: sy - r.top };
+  let x = e.clientX, y = e.clientY, raf = 0;
+  const follow = () => {
+    li.style.transform = `translate(${x - off.x - r.left}px, ${y - off.y - r.top}px) scale(1.04)`;
+    const over = document.elementFromPoint(x, y)?.closest('.tile');
+    if (over && over !== gap && over.parentElement === grid) {            // move the gap before/after the tile under the finger
+      const kids = [...grid.children];
+      if (kids.indexOf(gap) < kids.indexOf(over)) over.after(gap); else over.before(gap);
+    }
+  };
+  const tick = () => {                                                    // near the top/bottom edge: scroll the page
+    const edge = 80;
+    if (y < edge) window.scrollBy(0, -Math.ceil((edge - y) / 6));
+    else if (y > innerHeight - edge) window.scrollBy(0, Math.ceil((y - innerHeight + edge) / 6));
+    follow(); raf = requestAnimationFrame(tick);
+  };
+  const move = (ev) => { x = ev.clientX; y = ev.clientY; };
+  const end = async () => {
+    cancelAnimationFrame(raf);
+    li.removeEventListener('pointermove', move); li.removeEventListener('pointerup', end); li.removeEventListener('pointercancel', end);
+    gap.replaceWith(li); li.classList.remove('dragging'); li.removeAttribute('style');
+    S.dragging = false;
+    const after = [...grid.children].map((t) => t.dataset.id);
+    if (after.join() === before.join()) { if (S.renderLater) { S.renderLater = false; render(); } return; }
+    // Put this section's new order back into the full list: same slots, new sequence.
+    const slots = new Set(after), seq = [...after];
+    const order = S.list.order.map((id) => (slots.has(id) ? seq.shift() : id));
+    try { await D.saveOrder(S.listId, S.list, order); }
+    catch (er) { toast(friendlyError(er)); }
+    S.renderLater = false; render();
+  };
+  li.addEventListener('pointermove', move); li.addEventListener('pointerup', end); li.addEventListener('pointercancel', end);
+  raf = requestAnimationFrame(tick);
 }
 
 // Title words in masks, so they can rise in once when the page first opens.
@@ -794,7 +868,9 @@ function listScreenApp() {
       h('ul', { class: 'grid' }, g.items.map((it) => tileFor(it, cNow, owner))));
   }
   out.push(list);
-  if (S.reorder && owner) out.push(h('p', { class: 'warn' }, 'Reorder: open an item and use ▲ ▼ in its popup.'));
+  if (S.reorder && owner) out.splice(out.indexOf(list), 0, h('div', { class: 'reorderbar' },
+    h('span', {}, 'Hold an item, then drag it'),
+    h('button', { class: 'primary', on: { click: () => { S.reorder = false; render(); } } }, 'Done')));
   if (hidden) out.push(h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ', h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')));
   if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.'));
   return out;
@@ -1207,6 +1283,7 @@ function accountScreen() {
 }
 
 function render() {
+  if (S.dragging) { S.renderLater = true; return; }
   const root = document.getElementById('app');
   let content;
   if (S.screen === 'welcome') content = welcome();
