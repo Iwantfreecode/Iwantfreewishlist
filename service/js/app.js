@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261127a';
-import { getRate } from './rates.js?v=20261127a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261203a';
+import { getRate } from './rates.js?v=20261203a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261127a';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261127a';
-import { makeData } from './data.js?v=20261127a';
-import { runEffect } from './effect.js?v=20261127a';
-import { openViewer } from './viewer.js?v=20261127a';
-import { stackThumb } from './stack.js?v=20261127a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261203a';
+import { tagHits, bigHits, allTags } from './tags.js?v=20261203a';
+import { makeData } from './data.js?v=20261203a';
+import { runEffect } from './effect.js?v=20261203a';
+import { openViewer } from './viewer.js?v=20261203a';
+import { stackThumb } from './stack.js?v=20261203a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -102,7 +102,16 @@ function formSay(form, msg) {
   if (!el) { el = h('div', { class: 'msg error', role: 'status' }); form.parentElement.append(el); }
   el.className = 'msg error'; el.textContent = msg;
 }
-const go = (panel) => { S.panel = panel; S.msg = ''; if (panel !== 'list') S.sheetId = null; render(); window.scrollTo(0, 0); };
+const go = (panel) => {
+  if (S.panel === 'list' && panel !== 'list') {                           // remember the spot: the first tile/row on screen and how far down it is
+    S.listY = window.scrollY;
+    const first = [...document.querySelectorAll('#app .tile, #app .row')].find((el) => el.getBoundingClientRect().bottom > 0);
+    S.listAnchor = first ? { id: first.dataset.id || first.id, top: first.getBoundingClientRect().top } : null;
+  }
+  S.panel = panel; S.msg = ''; if (panel !== 'list') S.sheetId = null;
+  render();
+  if (panel !== 'list') window.scrollTo(0, 0);                             // forms start at the top; the list goes back to its spot (render does it)
+};
 
 // ---- derived data ---------------------------------------------------------------
 const itemsArr = () => S.list.order.filter((id) => S.list.items[id]).map((id) => ({ id, ...S.list.items[id] }));
@@ -540,9 +549,9 @@ function rowFor(it, c, ctxNow, owner) {
       pics.length ? thumb : '',
       h('dl', { class: 'details' }, rowsD.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
       sw, body.querySelector('.acts') || '');
-    return h('div', { class: 'row tx' + (owner ? ' owner' : '') }, lead, tb);
+    return h('div', { class: 'row tx' + (owner ? ' owner' : ''), 'data-id': it.id }, lead, tb);
   }
-  return h('div', { class: 'row' + (owner ? ' owner' : '') }, lead, thumb, body);
+  return h('div', { class: 'row' + (owner ? ' owner' : ''), 'data-id': it.id }, lead, thumb, body);
 }
 const linkLabel = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return 'link'; } };
 // ---- money: the list has one currency (set by the owner). A friend may view prices in another one: shown as a rough range. ----
@@ -643,7 +652,7 @@ function tileFor(it, c, owner) {
   const badge = it.got ? ['got', 'got it'] : owner && claim ? ['mine', 'claimed'] : mine ? ['mine', 'you’re buying']
     : taken ? ['taken', 'taken'] : it.priority === 'must' ? ['', 'must have'] : null;
   if (badge) ph.append(h('span', { class: 'badge ' + badge[0] }, badge[1]));
-  if (it.hl) ph.append(h('span', { class: 'hlmark', 'aria-label': 'highlighted' }, '★'));
+  if (it.hl && !owner) ph.append(h('span', { class: 'hlmark', 'aria-label': 'highlighted' }, '★'));
   if (isNew(it)) ph.append(h('span', { class: 'newmark' }, 'new'));
   if (pics.length > 1) ph.append(h('span', { class: 'pcount' }, pics.length + ' pics'));
   const store = storeName(firstLink(it));
@@ -653,7 +662,34 @@ function tileFor(it, c, owner) {
     ph, h('span', { class: 'tname' }, it.name),
     price || store ? h('span', { class: 'tprice' }, [price, store].filter(Boolean).join(' · ')) : '');
   return h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : ''), 'data-id': it.id },
-    open, owner ? '' : lead);                                 // friends tick from the corner; the owner sees claims in the popup
+    open, owner ? starBtn(it) : lead);                        // friends tick from the corner; the owner gets the highlight star
+}
+
+// A short note at the bottom of the screen (for taps far down the page, where the top message box can't be seen).
+let toastTimer;
+function toast(text) {
+  let el = document.getElementById('toast');
+  if (!el) { el = h('div', { id: 'toast', role: 'status', 'aria-live': 'polite' }); document.body.append(el); }
+  el.textContent = text; el.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; }, 4000);
+}
+
+// Owner only: ☆ on every picture. Tap = highlight (show bigger), tap ★ again = back to normal.
+function starBtn(it) {
+  return h('button', { type: 'button', class: 'star' + (it.hl ? ' on' : ''), 'aria-pressed': String(!!it.hl),
+    'aria-label': (it.hl ? 'Remove highlight from ' : 'Highlight ') + it.name, disabled: !!S.saving['hl' + it.id],
+    on: { click: () => toggleHl(it) } }, it.hl ? '★' : '☆');
+}
+async function toggleHl(it) {
+  const turnOn = !it.hl;
+  if (turnOn && hlCount(itemsArr(), it.priority, it.id) >= prefs.hlMax) {
+    return toast(`That section already has ${prefs.hlMax} highlighted. Tap a ★ there to remove one, or raise the limit in Appearance.`);
+  }
+  const { id, ...item } = it;                                  // the saved item has no id field
+  S.saving['hl' + id] = true; render();
+  try { await D.saveItem(S.listId, S.list, id, { ...item, hl: turnOn }); S.msg = ''; }
+  catch (e) { toast(friendlyError(e)); }
+  delete S.saving['hl' + id]; render();
 }
 
 // Title words in masks, so they can rise in once when the page first opens.
@@ -1192,6 +1228,17 @@ function render() {
   const sheet = root.querySelector('.sheet');
   if (sheet) { if (oldSheet) sheet.scrollTop = sheetTop; else { sheet.classList.add('enter'); sheet.focus({ preventScroll: true }); } }
   document.documentElement.classList.toggle('lock', !!(sheet || root.querySelector('.overlay')));
+  // Back on the list after a form (save, delete, Back): scroll to where you were, not the top.
+  const onList = S.screen === 'list' && S.panel === 'list';
+  if (onList && S.lastPanel && S.lastPanel !== 'list' && S.listY != null) {
+    const y = S.listY; S.listY = null;
+    root.querySelectorAll('.tile').forEach((t) => seenTiles.add(t.dataset.id));
+    window.scrollTo(0, y);
+    const a = S.listAnchor; S.listAnchor = null;                          // fine-tune: put that same item back at the same height
+    const el = a && a.id && root.querySelector(`[data-id="${a.id}"]`);
+    if (el) window.scrollBy(0, el.getBoundingClientRect().top - a.top);
+  }
+  S.lastPanel = onList ? 'list' : S.panel;
   if (appList) revealTiles(root);
   if (S.fxNext && appList) { S.fxNext = false; requestAnimationFrame(() => celebrate()); }
   onScroll();
