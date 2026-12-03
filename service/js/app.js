@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261203a';
-import { getRate } from './rates.js?v=20261203a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261204a';
+import { getRate } from './rates.js?v=20261204a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261203a';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261203a';
-import { makeData } from './data.js?v=20261203a';
-import { runEffect } from './effect.js?v=20261203a';
-import { openViewer } from './viewer.js?v=20261203a';
-import { stackThumb } from './stack.js?v=20261203a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261204a';
+import { tagHits, bigHits, allTags } from './tags.js?v=20261204a';
+import { makeData } from './data.js?v=20261204a';
+import { runEffect } from './effect.js?v=20261204a';
+import { openViewer } from './viewer.js?v=20261204a';
+import { stackThumb } from './stack.js?v=20261204a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -785,6 +785,9 @@ function listScreenApp() {
     : arr.filter((i) => !i.got && (S.tab === 'all' || i.priority === S.tab));
   const found = inTab.filter((i) => searchHit(i, S.q));
   const shown = found.filter(underBudget), hidden = found.length - shown.length;
+  // Highlighted items go first in their section. Only the display changes; the saved order stays,
+  // so un-highlighting puts an item back in its old place. (Off while reordering, so ▲ ▼ move what you see.)
+  if (!S.reorder) shown.sort((a, b) => (b.hl ? 1 : 0) - (a.hl ? 1 : 0));
   const list = h('div', { class: 'grid-list' });
   for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
     list.append(h('div', { class: 'sec' }, h('h2', {}, g.title), h('span', { class: 'n' }, String(g.items.length)), h('span', { class: 'r' })),
