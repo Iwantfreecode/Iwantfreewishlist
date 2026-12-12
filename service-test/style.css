@@ -426,7 +426,10 @@ input, select, textarea, .field input, .field select, .improw .impname, .improw 
 @media (min-width: 820px) { .sheet { border-radius: var(--r); padding: 24px; } }
 .sheet.enter { animation: sheetin .28s var(--ease-out); }
 @keyframes sheetin { from { opacity: 0; transform: translateY(24px); } }
-.sx { position: sticky; top: -8px; z-index: 2; display: block; margin: -8px 0 -36px auto; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 24px; line-height: 1; }
+/* close button: 44px tap area, 36px dark see-through circle, white icon. Readable on light and dark photos. */
+.sx { position: sticky; top: 8px; z-index: 2; display: flex; align-items: center; justify-content: center; margin: -8px -8px -36px auto; width: 44px; height: 44px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; isolation: isolate; }
+.sx::before { content: ''; position: absolute; z-index: -1; width: 36px; height: 36px; border-radius: 999px; background: rgb(20 18 22 / .6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 2px 8px rgb(0 0 0 / .25); }
+.sx:active::before { transform: scale(.92); }
 .gal { position: relative; margin: 0 -16px 16px; }
 @media (min-width: 820px) { .gal { margin: 0 0 16px; } }
 .strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }

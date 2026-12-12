@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261204b';
-import { getRate } from './rates.js?v=20261204b';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261212a';
+import { getRate } from './rates.js?v=20261212a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261204b';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261204b';
-import { makeData } from './data.js?v=20261204b';
-import { runEffect } from './effect.js?v=20261204b';
-import { openViewer } from './viewer.js?v=20261204b';
-import { stackThumb } from './stack.js?v=20261204b';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261212a';
+import { tagHits, bigHits, allTags } from './tags.js?v=20261212a';
+import { makeData } from './data.js?v=20261212a';
+import { runEffect } from './effect.js?v=20261212a';
+import { openViewer } from './viewer.js?v=20261212a';
+import { stackThumb } from './stack.js?v=20261212a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -876,6 +876,12 @@ function listScreenApp() {
   return out;
 }
 
+// The popup's close button: an icon (not a font letter), so it looks the same in every font.
+function sxBtn(close) {
+  const b = h('button', { class: 'sx', type: 'button', 'aria-label': 'Close', on: { click: close } });
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  return b;
+}
 // ---- the item popup: pictures on top, then the same details, tick, name switch and Edit as the list row ----
 function sheetDialog() {
   if (!S.sheetId || S.screen !== 'list' || S.panel !== 'list' || prefs.layout === 'text') return '';
@@ -901,7 +907,7 @@ function sheetDialog() {
   const store = storeName(firstLink(it));
   return h('div', { class: 'scrim', on: { click: (e) => { if (e.target === e.currentTarget) close(); } } },
     h('div', { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': it.name, tabindex: '-1' },
-      h('button', { class: 'sx', type: 'button', 'aria-label': 'Close', on: { click: close } }, '×'),
+      sxBtn(close),
       gal, rowFor(it, c, ctx(), owner),
       store ? h('p', { class: 'muted small' }, 'Shop: ' + store) : '',
       h('div', { class: 'actions' }, act, h('button', { class: 'secondary', on: { click: close } }, 'Close'))));
