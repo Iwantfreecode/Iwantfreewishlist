@@ -495,3 +495,21 @@ input, select, textarea, .field input, .field select, .improw .impname, .improw 
 .tile.dragging { position: fixed; z-index: 400; margin: 0; pointer-events: none; transition: none; opacity: .95; }
 .tile.dragging .ph { box-shadow: 0 20px 40px -12px rgb(0 0 0 / .5); }
 .tile.gap { border: 2px dashed var(--accent); border-radius: var(--r); background: color-mix(in oklch, var(--accent) 10%, transparent); }
+
+/* swipe between pictures on a tile (2+ pictures): scroll-snap strip + dots */
+.tile .tstrip { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tile .tstrip::-webkit-scrollbar { display: none; }
+.tile .tstrip img { flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: center; scroll-snap-stop: always; -webkit-user-drag: none; }
+.tile .dots { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 5px; padding: 4px 7px; border-radius: 999px; background: rgb(20 18 22 / .45); pointer-events: none; }
+.tile .dots i { width: 6px; height: 6px; border-radius: 999px; background: rgb(255 255 255 / .5); transition: background .2s, transform .2s; }
+.tile .dots i.on { background: #fff; transform: scale(1.25); }
+.tile.got .tstrip img, .tile.taken .tstrip img { opacity: .45; }
+.tile .open:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; border-radius: var(--r); }
+
+/* tag filter dropdown (next to search) */
+.tagpick { position: relative; flex: 0 1 auto; max-width: 220px; }
+.tagpick select { width: 100%; min-height: 44px; padding: 0 36px 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-family: var(--mono); -webkit-appearance: none; appearance: none; text-overflow: ellipsis; }
+.tagpick::after { content: ''; position: absolute; right: 16px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); pointer-events: none; }
+.tagpick.on select { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.tagpick.on::after { color: var(--on-accent); }
+.tagpick select option { color: initial; background: initial; }

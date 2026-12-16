@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261212a';
-import { getRate } from './rates.js?v=20261212a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261216a';
+import { getRate } from './rates.js?v=20261216a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261212a';
-import { tagHits, bigHits, allTags } from './tags.js?v=20261212a';
-import { makeData } from './data.js?v=20261212a';
-import { runEffect } from './effect.js?v=20261212a';
-import { openViewer } from './viewer.js?v=20261212a';
-import { stackThumb } from './stack.js?v=20261212a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261216a';
+import { tagHits, bigHits, allTags, normTag } from './tags.js?v=20261216a';
+import { makeData } from './data.js?v=20261216a';
+import { runEffect } from './effect.js?v=20261216a';
+import { openViewer } from './viewer.js?v=20261216a';
+import { stackThumb } from './stack.js?v=20261216a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -640,7 +640,19 @@ function tileFor(it, c, owner) {
   const { lead, claim, mine, taken } = leadFor(it, c, owner);
   const pics = itemPics(it);
   const ph = h('span', { class: 'ph' });
-  if (pics.length) {
+  if (pics.length > 1 && !(owner && S.reorder)) {           // more than one picture: swipe left/right on the tile, dots show which one
+    const at = Math.min(S.picIdx[it.id] || 0, pics.length - 1);
+    const strip = h('div', { class: 'tstrip', 'data-i': at });
+    pics.forEach((p, i) => { const img = h('img', { alt: '', decoding: 'async', loading: Math.abs(i - at) <= 1 ? 'eager' : 'lazy', draggable: 'false' }); setPicSrc(img, it, p); strip.append(img); });
+    const dots = h('span', { class: 'dots', 'aria-hidden': 'true' }, pics.map((_, i) => h('i', { class: i === at ? 'on' : '' })));
+    strip.addEventListener('scroll', () => {
+      const i = Math.round(strip.scrollLeft / Math.max(1, strip.clientWidth));
+      if (i === S.picIdx[it.id]) return;
+      S.picIdx[it.id] = i;                                       // remembered, so a redraw keeps the same picture
+      dots.querySelectorAll('i').forEach((d, k) => d.classList.toggle('on', k === i));
+    }, { passive: true });
+    ph.append(strip, dots);
+  } else if (pics.length) {
     const img = h('img', { alt: '', loading: 'lazy', decoding: 'async' });
     setPicSrc(img, it, pics[0]);
     ph.append(img);
@@ -654,11 +666,11 @@ function tileFor(it, c, owner) {
   if (badge) ph.append(h('span', { class: 'badge ' + badge[0] }, badge[1]));
   if (it.hl && !owner) ph.append(h('span', { class: 'hlmark', 'aria-label': 'highlighted' }, '★'));
   if (isNew(it)) ph.append(h('span', { class: 'newmark' }, 'new'));
-  if (pics.length > 1) ph.append(h('span', { class: 'pcount' }, pics.length + ' pics'));
   const store = storeName(firstLink(it));
   const price = priceLabel(it, '~');
-  const open = h('button', { type: 'button', class: 'open', 'aria-label': it.name + (badge ? ', ' + badge[1] : ''),
-    on: { click: () => { S.sheetId = it.id; S.msg = ''; render(); } } },
+  const openIt = () => { S.sheetId = it.id; S.msg = ''; render(); };
+  const open = h('div', { class: 'open', role: 'button', tabindex: '0', 'aria-label': it.name + (badge ? ', ' + badge[1] : '') + (pics.length > 1 ? ', ' + pics.length + ' pictures' : ''),
+    on: { click: openIt, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(); } } } },
     ph, h('span', { class: 'tname' }, it.name),
     price || store ? h('span', { class: 'tprice' }, [price, store].filter(Boolean).join(' · ')) : '');
   const li = h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : '') + (owner && S.reorder ? ' dragmode' : ''), 'data-id': it.id },
@@ -783,6 +795,17 @@ async function shareList() {
   copyLink();                                               // no share sheet (most computers): copy the link instead
 }
 
+// Tag filter: a dropdown of every tag on the list (with how many items still to get have it). "All tags" = no filter.
+function tagPicker(arr) {
+  const tags = allTags(arr);
+  if (!tags.length) { S.tagF = ''; return ''; }
+  if (S.tagF && !tags.some((t) => t.key === S.tagF)) S.tagF = '';      // that tag is gone (renamed or deleted)
+  const count = (k) => arr.filter((i) => !i.got && i.tags.some((t) => normTag(t) === k)).length;
+  return h('label', { class: 'tagpick' + (S.tagF ? ' on' : '') }, h('span', { class: 'vh' }, 'Filter by tag'),
+    h('select', { name: 'tagf', on: { change: (e) => { S.tagF = e.target.value; render(); } } },
+      h('option', { value: '', selected: !S.tagF }, 'All tags'),
+      tags.map((t) => h('option', { value: t.key, selected: t.key === S.tagF }, `#${t.label} (${count(t.key)})`))));
+}
 function listScreen() { return prefs.layout === 'text' ? listScreenText() : listScreenApp(); }
 
 function listScreenApp() {
@@ -850,6 +873,7 @@ function listScreenApp() {
   out.push(h('div', { class: 'tools' },
     h('nav', { class: 'tabs', 'aria-label': 'Filter' }, tabs.map(([k, label]) =>
       h('button', { type: 'button', 'aria-pressed': String(S.tab === k), on: { click: () => { S.tab = k; render(); } } }, label))),
+    tagPicker(arr),
     h('label', { class: 'search' }, h('span', { class: 'vh' }, 'Search'),
       h('input', { type: 'search', name: 'q', 'data-keep': 'q', placeholder: 'Search', value: S.q, autocomplete: 'off', enterkeyhint: 'search',
         on: { input: (e) => { S.q = e.target.value; render(); } } }))));
@@ -857,7 +881,7 @@ function listScreenApp() {
   const inTab = S.tab === 'got' ? arr.filter((i) => i.got)
     : S.tab === 'featured' ? arr.filter((i) => i.hl && !i.got)
     : arr.filter((i) => !i.got && (S.tab === 'all' || i.priority === S.tab));
-  const found = inTab.filter((i) => searchHit(i, S.q));
+  const found = inTab.filter((i) => searchHit(i, S.q) && (!S.tagF || i.tags.some((t) => normTag(t) === S.tagF)));
   const shown = found.filter(underBudget), hidden = found.length - shown.length;
   // Highlighted items go first in their section. Only the display changes; the saved order stays,
   // so un-highlighting puts an item back in its old place. (Off while reordering, so ▲ ▼ move what you see.)
@@ -872,7 +896,7 @@ function listScreenApp() {
     h('span', {}, 'Hold an item, then drag it'),
     h('button', { class: 'primary', on: { click: () => { S.reorder = false; render(); } } }, 'Done')));
   if (hidden) out.push(h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ', h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')));
-  if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.'));
+  if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, S.q && S.tagF ? 'No item matches that search and tag.' : S.tagF ? 'No item in this tab has that tag.' : S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.'));
   return out;
 }
 
@@ -889,7 +913,7 @@ function sheetDialog() {
   const it = { id: S.sheetId, ...S.list.items[S.sheetId] }, owner = isOwner(), c = claims();
   const close = () => { S.sheetId = null; render(); };
   const pics = itemPics(it);
-  const gal = pics.length ? h('div', { class: 'gal' }, h('div', { class: 'strip' }, pics.map((p, i) => {
+  const gal = pics.length ? h('div', { class: 'gal' }, h('div', { class: 'strip', 'data-i': Math.min(S.picIdx[it.id] || 0, pics.length - 1) }, pics.map((p, i) => {
     const img = h('img', { alt: it.name + (pics.length > 1 ? ` (${i + 1} of ${pics.length})` : ''), tabindex: '0', role: 'button',
       on: { click: () => showPics(it, i), keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showPics(it, i); } } } });
     setPicSrc(img, it, p); return img;
@@ -1325,6 +1349,9 @@ function render() {
     if (el) window.scrollBy(0, el.getBoundingClientRect().top - a.top);
   }
   S.lastPanel = onList ? 'list' : S.panel;
+  // put each picture strip back on its remembered picture (tiles, and the popup when it first opens)
+  root.querySelectorAll('.tstrip[data-i]').forEach((st) => { const i = +st.dataset.i; if (i) st.scrollLeft = i * st.clientWidth; });
+  if (sheet && !oldSheet) { const st = sheet.querySelector('.strip[data-i]'); if (st && +st.dataset.i) st.scrollLeft = +st.dataset.i * st.clientWidth; }
   if (appList) revealTiles(root);
   if (S.fxNext && appList) { S.fxNext = false; requestAnimationFrame(() => celebrate()); }
   onScroll();
