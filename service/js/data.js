@@ -3,8 +3,8 @@ import {
   doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, collectionGroup,
   query, where, serverTimestamp, deleteField
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261218a';
-import { normTag } from './tags.js?v=20261218a';
+import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261218b';
+import { normTag } from './tags.js?v=20261218b';
 
 export function makeData(db) {
   const listRef = (id) => doc(db, 'lists', id);
@@ -63,6 +63,11 @@ export function makeData(db) {
   async function saveOrder(listId, list, order) {
     await updateDoc(listRef(listId), { order, lastId: list.lastId, updatedAt: serverTimestamp() });
     list.order = order;
+  }
+  // Drag into another section: the item's new priority + the new order in ONE write (the rules allow one item change per write).
+  async function moveToSection(listId, list, id, item, order) {
+    await updateDoc(listRef(listId), { ['items.' + id]: item, order, lastId: id, updatedAt: serverTimestamp() });
+    list.items[id] = item; list.order = order; list.lastId = id;
   }
   async function saveTagSettings(listId, list, repTags, joints) {
     await updateDoc(listRef(listId), { repTags, joints, lastId: list.lastId, updatedAt: serverTimestamp() });
@@ -172,6 +177,6 @@ export function makeData(db) {
     await b.commit();
   }
 
-  return { getProfile, savePrefs, saveTitle, getList, reserveName, createList, saveItem, removeItem, saveOrder, saveTagSettings,
+  return { getProfile, savePrefs, saveTitle, getList, reserveName, createList, saveItem, removeItem, saveOrder, moveToSection, saveTagSettings,
     loadTicks, writeMyTicks, saveGuests, saveCurrency, saveCountdown, clearClaims, savePic, loadPic, deletePic, importOld, deleteMyTicks, deleteMyData };
 }

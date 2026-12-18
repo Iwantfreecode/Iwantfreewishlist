@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261218a';
-import { getRate } from './rates.js?v=20261218a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261218b';
+import { getRate } from './rates.js?v=20261218b';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261218a';
-import { tagHits, bigHits, allTags, normTag } from './tags.js?v=20261218a';
-import { makeData } from './data.js?v=20261218a';
-import { runEffect } from './effect.js?v=20261218a';
-import { openViewer } from './viewer.js?v=20261218a';
-import { stackThumb } from './stack.js?v=20261218a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261218b';
+import { tagHits, bigHits, allTags, normTag } from './tags.js?v=20261218b';
+import { makeData } from './data.js?v=20261218b';
+import { runEffect } from './effect.js?v=20261218b';
+import { openViewer } from './viewer.js?v=20261218b';
+import { stackThumb } from './stack.js?v=20261218b';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -720,6 +720,7 @@ async function toggleHl(it) {
 // Finger: hold an item ~0.3 s to pick it up (a quick swipe still scrolls or flips pictures). Mouse: press and move.
 // The item floats under the finger, a dashed gap shows where it lands; letting go saves once. Moves stay within a section.
 // Reorder mode only makes it obvious (wiggle, ⠿, a tap does nothing); holding works without it too.
+const priName = (k) => (PRIORITIES.find((p) => p[0] === k) || [k, k])[1];
 function dragHandle() { return h('span', { class: 'drag', 'aria-hidden': 'true' }, '⠿'); }
 const HOLD_MS = 300, SLOP = 10;
 const NO_DRAG = 'a, button, input, select, textarea, summary, label';   // these keep their own taps
@@ -764,11 +765,21 @@ function startDrag(el, e, sx, sy) {
   let x = e.clientX, y = e.clientY, raf = 0;
   const follow = () => {
     el.style.transform = `translate(${x - off.x - r.left}px, ${y - off.y - r.top}px) scale(1.03)`;
-    const over = document.elementFromPoint(x, y)?.closest('[data-id]');
-    if (over && over !== gap && over.parentElement === box) {           // move the gap before/after the item under the finger
-      const kids = [...box.children];
-      if (kids.indexOf(gap) < kids.indexOf(over)) over.after(gap); else over.before(gap);
+    const hit = document.elementFromPoint(x, y);
+    const over = hit?.closest('[data-id]'), head = hit?.closest('.sec');
+    const inList = (b) => b && b.dataset.pri && b.parentElement === box.parentElement;   // a section box of this same list
+    if (over && over !== gap && inList(over.parentElement)) {
+      if (over.parentElement === gap.parentElement) {                     // same section: before/after the item under the finger
+        const kids = [...gap.parentElement.children];
+        if (kids.indexOf(gap) < kids.indexOf(over)) over.after(gap); else over.before(gap);
+      } else {                                                            // another section: top or bottom half of that item
+        const o = over.getBoundingClientRect();
+        if (y < o.top + o.height / 2) over.before(gap); else over.after(gap);
+      }
+    } else if (head && inList(head.nextElementSibling) && head.nextElementSibling !== gap.parentElement) {
+      head.nextElementSibling.prepend(gap);                               // over a section title: first in that section
     }
+    box.parentElement.querySelectorAll('[data-pri]').forEach((b) => b.classList.toggle('dropsec', b === gap.parentElement && b !== box));
   };
   const tick = () => {                                                    // near the top/bottom edge: scroll the page
     const edge = 80;
@@ -780,16 +791,28 @@ function startDrag(el, e, sx, sy) {
   const end = async () => {
     cancelAnimationFrame(raf);
     el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
+    const toBox = gap.parentElement;
     gap.replaceWith(el); el.classList.remove('dragging'); el.removeAttribute('style');
+    box.parentElement.querySelectorAll('.dropsec').forEach((b) => b.classList.remove('dropsec'));
     S.dragging = false;
     setTimeout(() => { delete el.dataset.dragged; }, 400);               // a touch drag may not be followed by a click
-    const after = [...box.children].map((t) => t.dataset.id).filter(Boolean);
-    if (after.join() === before.join()) { if (S.renderLater) { S.renderLater = false; render(); } return; }
-    // Put this section's new order back into the full list: same slots, new sequence.
-    const slots = new Set(after), seq = [...after];
-    const order = S.list.order.map((id) => (slots.has(id) ? seq.shift() : id));
-    try { await D.saveOrder(S.listId, S.list, order); }
-    catch (er) { toast(friendlyError(er)); }
+    const id = el.dataset.id, pri = toBox.dataset.pri;
+    const shownIds = [...box.parentElement.querySelectorAll('[data-pri] > [data-id]')].map((t) => t.dataset.id);
+    const moved = pri !== box.dataset.pri;
+    if (!moved && [...box.children].map((t) => t.dataset.id).filter(Boolean).join() === before.join()) { if (S.renderLater) { S.renderLater = false; render(); } return; }
+    // The items on screen keep their slots in the full list, in their new on-screen sequence.
+    const slots = new Set(shownIds), seq = [...shownIds];
+    const order = S.list.order.map((x) => (slots.has(x) ? seq.shift() : x));
+    try {
+      if (!moved) await D.saveOrder(S.listId, S.list, order);
+      else {                                                              // dropped in another section: it takes that section's priority
+        const item = { ...S.list.items[id], priority: pri };
+        let note = 'Moved to ' + priName(pri);
+        if (item.hl && hlCount(itemsArr(), pri, id) >= prefs.hlMax) { item.hl = false; note += ' (highlight removed: that section already has ' + prefs.hlMax + ')'; }
+        await D.moveToSection(S.listId, S.list, id, item, order);
+        toast(note);
+      }
+    } catch (er) { toast(friendlyError(er)); }
     S.renderLater = false; render();
   };
   el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
@@ -889,7 +912,7 @@ function listScreenApp() {
   const list = h('div', { class: 'grid-list' + (prefs.view === 'list' ? ' as-lines' : '') });
   for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
     list.append(h('div', { class: 'sec' }, h('h2', {}, g.title), h('span', { class: 'n' }, String(g.items.length)), h('span', { class: 'r' })),
-      h('ul', { class: 'grid' + (prefs.view === 'list' ? ' lines' : '') }, g.items.map((it) => (prefs.view === 'list' ? lineFor : tileFor)(it, cNow, owner))));
+      h('ul', { class: 'grid' + (prefs.view === 'list' ? ' lines' : ''), 'data-pri': g.key }, g.items.map((it) => (prefs.view === 'list' ? lineFor : tileFor)(it, cNow, owner))));
   }
   if (S.reorder && owner) out.push(reorderBar());
   out.push(list, hiddenNote(hidden));
@@ -942,7 +965,7 @@ function cdBox() {
 }
 const shareBtn = (label) => h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : label);
 const cdBtn = () => h('button', { class: 'secondary', on: { click: openCd } }, 'Countdowns' + (S.list.countdown && S.list.countdown.on ? ': ON' : ''));
-const reorderBar = () => h('div', { class: 'reorderbar' }, h('span', {}, 'Hold an item, then drag it'),
+const reorderBar = () => h('div', { class: 'reorderbar' }, h('span', {}, 'Hold an item, then drag it (into another section to change its priority)'),
   h('button', { class: 'primary', on: { click: () => { S.reorder = false; render(); } } }, 'Done'));
 
 // List view (App layout): one line per item, names first, for a quick overview. Same tap, star, tick and drag as tiles.
@@ -1135,7 +1158,7 @@ function listScreenText() {
   const { shown, hidden } = visibleItems(arr);
   for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
     out.push(h('div', { class: 'sec' }, h('span', { class: 'badge b-' + g.key }, g.title), h('span', { class: 'muted small' }, g.items.length + (g.items.length === 1 ? ' item' : ' items')), h('span', { class: 'rule' })));
-    out.push(h('div', { class: 'secrows' }, g.items.map((it) => { const row = rowFor(it, cNow, cx, owner); if (owner) armDrag(row); return row; })));
+    out.push(h('div', { class: 'secrows', 'data-pri': g.key }, g.items.map((it) => { const row = rowFor(it, cNow, cx, owner); if (owner) armDrag(row); return row; })));
   }
   out.push(hiddenNote(hidden));
   if (!shown.length && !hidden) out.push(h('p', { class: 'muted' }, emptyText(arr, owner)));

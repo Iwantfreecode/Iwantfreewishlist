@@ -562,3 +562,6 @@ input, select, textarea, .field input, .field select, .improw .impname, .improw 
 :root[data-layout="text"] .tools { margin-top: 16px; }
 :root[data-layout="text"] .newtag { flex: none; margin-left: 8px; padding: 0 6px; border: 1px solid var(--accent); color: var(--accent); font-size: .75em; }
 :root[data-layout="text"] .cd { border-radius: 0; }
+/* dragging into another section: that section lights up */
+.dropsec { outline: 2px dashed var(--accent); outline-offset: 6px; border-radius: var(--r); }
+:root[data-layout="text"] .dropsec { border-radius: 0; }
