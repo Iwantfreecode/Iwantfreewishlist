@@ -3,8 +3,8 @@ import {
   doc, getDoc, getDocs, setDoc, deleteDoc, updateDoc, writeBatch, collection, collectionGroup,
   query, where, serverTimestamp, deleteField
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261216a';
-import { normTag } from './tags.js?v=20261216a';
+import { newListId, mapOldItem, nextItemId } from './logic.js?v=20261218a';
+import { normTag } from './tags.js?v=20261218a';
 
 export function makeData(db) {
   const listRef = (id) => doc(db, 'lists', id);

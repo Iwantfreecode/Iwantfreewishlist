@@ -207,7 +207,7 @@ const THEMES = {
 };
 export const THEME_NAMES = Object.keys(THEMES);
 export const themeVars = (name, dark) => (THEMES[name] || THEMES.Rose)[dark ? 'dark' : 'light'];
-export const DEFAULT_PREFS = { theme: 'device', scheme: 'Rose', font: 'clean', layout: 'app', size: 'medium', effect: false, shown: '', paper: 'white', hlMax: 2, cdOk: false };
+export const DEFAULT_PREFS = { theme: 'device', scheme: 'Rose', font: 'clean', layout: 'app', size: 'medium', effect: false, shown: '', paper: 'white', hlMax: 2, cdOk: false, view: 'grid' };
 export const TEXT_SIZES = [['small', 'Small', 14], ['medium', 'Medium', 17], ['large', 'Large', 20], ['xl', 'Super large', 24]];   // [key, label, preview px]
 export const FONTS = {
   clean: "-apple-system, 'SF Pro Text', system-ui, 'Segoe UI', Roboto, sans-serif",
@@ -226,7 +226,8 @@ export function sanitizePrefs(x) {
   if (x && x.effect === true) o.effect = true;
   if (x && ['white', 'cream'].includes(x.paper)) o.paper = x.paper;
   if (x && Number.isInteger(x.hlMax) && x.hlMax >= 1 && x.hlMax <= 5) o.hlMax = x.hlMax;
-  if (x && x.cdOk === true) o.cdOk = true;          // the owner has seen "countdown labels are public"
+  if (x && x.cdOk === true) o.cdOk = true;
+  if (x && ['grid', 'list'].includes(x.view)) o.view = x.view;   // App layout: picture grid or names list          // the owner has seen "countdown labels are public"
 
   if (x && typeof x.shown === 'string') o.shown = x.shown.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 20);
   return o;

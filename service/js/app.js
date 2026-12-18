@@ -6,18 +6,18 @@ import {
   signOut, deleteUser, signInAnonymously, updateProfile
 } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js';
 import { getFirestore, connectFirestoreEmulator } from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js';
-import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261216a';
-import { getRate } from './rates.js?v=20261216a';
+import { firebaseConfig, GUESTS_ENABLED } from './config.js?v=20261218a';
+import { getRate } from './rates.js?v=20261218a';
 import {
   PRIORITIES, cleanName, validName, nameToEmail, nextItemId, itemFromForm, checkItemInput,
   groupItems, totalToGet, CURRENCIES, money, convertedRange, friendlyError, moveInOrder, isHttps, itemPics, picLinksOf,
   DEFAULT_PREFS, THEME_NAMES, themeVars, FONTS, TEXT_SIZES, sanitizePrefs, parseImport, IMPORT_MAX,
-  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261216a';
-import { tagHits, bigHits, allTags, normTag } from './tags.js?v=20261216a';
-import { makeData } from './data.js?v=20261216a';
-import { runEffect } from './effect.js?v=20261216a';
-import { openViewer } from './viewer.js?v=20261216a';
-import { stackThumb } from './stack.js?v=20261216a';
+  searchHit, isNew, hlCount, storeName, hueOf, cdPills, cleanCountdown, CD_MAX } from './logic.js?v=20261218a';
+import { tagHits, bigHits, allTags, normTag } from './tags.js?v=20261218a';
+import { makeData } from './data.js?v=20261218a';
+import { runEffect } from './effect.js?v=20261218a';
+import { openViewer } from './viewer.js?v=20261218a';
+import { stackThumb } from './stack.js?v=20261218a';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -492,6 +492,24 @@ function leadFor(it, c, owner) {
   }
   return { lead, claim, mine, taken };
 }
+// The small swipeable picture stack (iMessage style, loop ring at the ends). Plain text rows and List lines use it.
+// No picture: a letter tile in a soft color from the name.
+function stackFor(it, pics) {
+  const picKey = S.listId + it.id;
+  if (!pics.length) {
+    const ph = h('span', { class: 'pic ph', 'aria-hidden': 'true' }, (Array.from(it.name.trim())[0] || '?').toUpperCase());
+    ph.style.setProperty('--h', hueOf(it.name));
+    return ph;
+  }
+  const thumb = stackThumb({
+    pics: pics.map((p) => ({ load: () => picSrc(it, p) })), start: S.picIdx[picKey] || 0,
+    label: pics.length > 1 ? `Show ${pics.length} pictures of ${it.name}` : 'Show picture of ' + it.name,
+    onChange: (i) => { S.picIdx[picKey] = i; },
+    onOpen: (i) => { const el = document.querySelector(`[data-pk="${picKey}"]`); showPics(it, i, (j) => { S.picIdx[picKey] = j; if (el && el.setIndex) el.setIndex(j); }); }
+  });
+  thumb.dataset.pk = picKey;
+  return thumb;
+}
 function rowFor(it, c, ctxNow, owner) {
   const { lead, claim, mine, taken } = leadFor(it, c, owner);
   const meta = [];
@@ -520,16 +538,7 @@ function rowFor(it, c, ctxNow, owner) {
         h('button', { class: 'link', 'aria-label': 'Move down', on: { click: () => move(it.id, 1) } }, '▼')] : '',
       h('button', { class: 'link', on: { click: () => { S.editId = it.id; go('edit'); } } }, 'Edit')) : '');
   const pics = itemPics(it);
-  const picKey = S.listId + it.id;
-  const thumb = pics.length
-    ? stackThumb({
-        pics: pics.map((p) => ({ load: () => picSrc(it, p) })), start: S.picIdx[picKey] || 0,
-        label: pics.length > 1 ? `Show ${pics.length} pictures of ${it.name}` : 'Show picture of ' + it.name,
-        onChange: (i) => { S.picIdx[picKey] = i; },
-        onOpen: (i) => { const el = document.querySelector(`[data-pk="${picKey}"]`); showPics(it, i, (j) => { S.picIdx[picKey] = j; if (el && el.setIndex) el.setIndex(j); }); }
-      })
-    : h('span', { class: 'pic ph', 'aria-hidden': 'true' }, (it.name || '?').slice(0, 1).toUpperCase());
-  if (pics.length) thumb.dataset.pk = picKey;
+  const thumb = stackFor(it, pics);
   if (prefs.layout === 'text') {
     const must = it.priority === 'must' || it.priority === 'essential';
     const plabel = (PRIORITIES.find((x) => x[0] === it.priority) || [0, it.priority])[1];
@@ -544,7 +553,8 @@ function rowFor(it, c, ctxNow, owner) {
     const st = body.querySelector('.status');
     if (st) rowsD.push(['Buying', st.textContent.replace('Saving…', '').trim() || (S.saving[it.id] ? 'Saving…' : '')]);
     const tb = h('div', { class: 'tbody' },
-      h('div', { class: 'line' }, h('span', { class: 'name' + (must && !it.got && !taken ? ' mark' : '') + (it.got || taken ? ' dim' : '') }, it.name),
+      h('div', { class: 'line' }, owner ? starBtn(it) : it.hl ? h('span', { class: 'tstar', 'aria-label': 'highlighted' }, '★') : '',
+        h('span', { class: 'name' + (must && !it.got && !taken ? ' mark' : '') + (it.got || taken ? ' dim' : '') }, it.name), isNew(it) ? h('span', { class: 'newtag' }, 'new') : '',
         h('span', { class: 'lead', 'aria-hidden': 'true' }), price ? h('span', { class: 'price' }, price) : ''),
       pics.length ? thumb : '',
       h('dl', { class: 'details' }, rowsD.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])),
@@ -675,7 +685,7 @@ function tileFor(it, c, owner) {
     price || store ? h('span', { class: 'tprice' }, [price, store].filter(Boolean).join(' · ')) : '');
   const li = h('li', { class: 'tile' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hl' : '') + (owner && S.reorder ? ' dragmode' : ''), 'data-id': it.id },
     open, owner ? (S.reorder ? dragHandle() : starBtn(it)) : lead);   // friends tick; the owner gets the star (or the ⠿ sign in Reorder)
-  if (owner && S.reorder) armDrag(li);
+  if (owner) armDrag(li);
   return li;
 }
 
@@ -706,50 +716,57 @@ async function toggleHl(it) {
   delete S.saving['hl' + id]; render();
 }
 
-// ---- drag to reorder (owner, Reorder on). The whole tile is the handle. ----
-// Finger: hold a tile ~0.3 s to pick it up (a quick swipe still scrolls). Mouse: press and move.
-// The tile floats under the finger, a dashed gap shows where it lands; letting go saves once. Moves stay within a section.
+// ---- drag to reorder (owner). Works on tiles, list lines and Plain text rows, with or without Reorder on. ----
+// Finger: hold an item ~0.3 s to pick it up (a quick swipe still scrolls or flips pictures). Mouse: press and move.
+// The item floats under the finger, a dashed gap shows where it lands; letting go saves once. Moves stay within a section.
+// Reorder mode only makes it obvious (wiggle, ⠿, a tap does nothing); holding works without it too.
 function dragHandle() { return h('span', { class: 'drag', 'aria-hidden': 'true' }, '⠿'); }
 const HOLD_MS = 300, SLOP = 10;
-function armDrag(li) {
-  li.addEventListener('pointerdown', (e) => {
+const NO_DRAG = 'a, button, input, select, textarea, summary, label';   // these keep their own taps
+function armDrag(el) {
+  el.addEventListener('pointerdown', (e) => {
     if (e.button > 0 || S.dragging) return;
+    if (e.target.closest(NO_DRAG) && !e.target.closest('.open')) return;
     const sx = e.clientX, sy = e.clientY, touch = e.pointerType !== 'mouse';
     let timer = 0;
-    const cancel = () => { clearTimeout(timer); li.classList.remove('arming'); off(); };
+    const off = () => { el.removeEventListener('pointermove', early); el.removeEventListener('pointerup', cancel); el.removeEventListener('pointercancel', cancel); };
+    const cancel = () => { clearTimeout(timer); el.classList.remove('arming'); off(); };
     const early = (ev) => {
-      const far = Math.hypot(ev.clientX - sx, ev.clientY - sy) > (touch ? SLOP : 5);
-      if (!far) return;
-      if (touch) cancel();                      // moved before the hold finished: it's a scroll, not a drag
-      else { cancel(); startDrag(li, ev, sx, sy); }
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) <= (touch ? SLOP : 6)) return;
+      cancel();                                                 // moved before the hold finished: a scroll or swipe, not a drag
+      if (!touch) startDrag(el, ev, sx, sy);                    // mouse: moving while pressed is the drag
     };
-    const off = () => { li.removeEventListener('pointermove', early); li.removeEventListener('pointerup', cancel); li.removeEventListener('pointercancel', cancel); };
-    li.addEventListener('pointermove', early); li.addEventListener('pointerup', cancel); li.addEventListener('pointercancel', cancel);
+    el.addEventListener('pointermove', early); el.addEventListener('pointerup', cancel); el.addEventListener('pointercancel', cancel);
     if (touch) {
-      li.classList.add('arming');
-      timer = setTimeout(() => { off(); li.classList.remove('arming'); if (navigator.vibrate) navigator.vibrate(10); startDrag(li, e, sx, sy); }, HOLD_MS);
+      el.classList.add('arming');
+      timer = setTimeout(() => { off(); el.classList.remove('arming'); if (navigator.vibrate) navigator.vibrate(10); startDrag(el, e, sx, sy); }, HOLD_MS);
     }
   });
-  li.addEventListener('contextmenu', (e) => e.preventDefault());        // no "save image" menu on a long press
-  li.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); }, true);   // in Reorder, a tap does not open the popup
-  // While dragging, stop the page from scrolling under the finger (iPhone needs this on touchmove).
-  li.addEventListener('touchmove', (e) => { if (S.dragging) e.preventDefault(); }, { passive: false });
+  el.addEventListener('contextmenu', (e) => { if (e.pointerType !== 'mouse') e.preventDefault(); });   // no "save image" menu on a long press
+  // After a drag (or any tap on the item while Reorder is on) the click does not open the popup.
+  el.addEventListener('click', (e) => {
+    if (el.dataset.dragged || (S.reorder && !e.target.closest(NO_DRAG))) { e.preventDefault(); e.stopPropagation(); }
+    delete el.dataset.dragged;
+  }, true);
+  el.addEventListener('touchmove', (e) => { if (S.dragging) e.preventDefault(); }, { passive: false });   // iPhone: no page scroll while dragging
 }
-function startDrag(li, e, sx, sy) {
-  const grid = li.parentElement, r = li.getBoundingClientRect(), before = [...grid.children].map((x) => x.dataset.id);
-  try { li.setPointerCapture(e.pointerId); } catch (er) { /* pointer already gone */ }
-  S.dragging = true;
-  const gap = h('li', { class: 'tile gap' + (li.classList.contains('hl') ? ' hl' : ''), style: `height:${r.height}px` });
-  li.after(gap);
-  Object.assign(li.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
-  li.classList.add('dragging');
+function startDrag(el, e, sx, sy) {
+  const box = el.parentElement, r = el.getBoundingClientRect(), before = [...box.children].map((x) => x.dataset.id).filter(Boolean);
+  try { el.setPointerCapture(e.pointerId); } catch (er) { /* pointer already gone */ }
+  S.dragging = true; el.dataset.dragged = '1';
+  const gap = document.createElement(el.tagName);
+  gap.className = (el.classList.contains('tile') ? 'tile ' : '') + 'gap' + (el.classList.contains('hl') ? ' hl' : '');
+  gap.style.height = r.height + 'px';
+  el.after(gap);
+  Object.assign(el.style, { width: r.width + 'px', height: r.height + 'px', left: r.left + 'px', top: r.top + 'px' });
+  el.classList.add('dragging');
   const off = { x: sx - r.left, y: sy - r.top };
   let x = e.clientX, y = e.clientY, raf = 0;
   const follow = () => {
-    li.style.transform = `translate(${x - off.x - r.left}px, ${y - off.y - r.top}px) scale(1.04)`;
-    const over = document.elementFromPoint(x, y)?.closest('.tile');
-    if (over && over !== gap && over.parentElement === grid) {            // move the gap before/after the tile under the finger
-      const kids = [...grid.children];
+    el.style.transform = `translate(${x - off.x - r.left}px, ${y - off.y - r.top}px) scale(1.03)`;
+    const over = document.elementFromPoint(x, y)?.closest('[data-id]');
+    if (over && over !== gap && over.parentElement === box) {           // move the gap before/after the item under the finger
+      const kids = [...box.children];
       if (kids.indexOf(gap) < kids.indexOf(over)) over.after(gap); else over.before(gap);
     }
   };
@@ -762,10 +779,11 @@ function startDrag(li, e, sx, sy) {
   const move = (ev) => { x = ev.clientX; y = ev.clientY; };
   const end = async () => {
     cancelAnimationFrame(raf);
-    li.removeEventListener('pointermove', move); li.removeEventListener('pointerup', end); li.removeEventListener('pointercancel', end);
-    gap.replaceWith(li); li.classList.remove('dragging'); li.removeAttribute('style');
+    el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', end); el.removeEventListener('pointercancel', end);
+    gap.replaceWith(el); el.classList.remove('dragging'); el.removeAttribute('style');
     S.dragging = false;
-    const after = [...grid.children].map((t) => t.dataset.id);
+    setTimeout(() => { delete el.dataset.dragged; }, 400);               // a touch drag may not be followed by a click
+    const after = [...box.children].map((t) => t.dataset.id).filter(Boolean);
     if (after.join() === before.join()) { if (S.renderLater) { S.renderLater = false; render(); } return; }
     // Put this section's new order back into the full list: same slots, new sequence.
     const slots = new Set(after), seq = [...after];
@@ -774,7 +792,7 @@ function startDrag(li, e, sx, sy) {
     catch (er) { toast(friendlyError(er)); }
     S.renderLater = false; render();
   };
-  li.addEventListener('pointermove', move); li.addEventListener('pointerup', end); li.addEventListener('pointercancel', end);
+  el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   raf = requestAnimationFrame(tick);
 }
 
@@ -819,26 +837,25 @@ function listScreenApp() {
 
   // hero: title, count line, one tick per item (filled = got), countdown pills
   const n = Math.min(t.count, 80), on = t.count ? Math.round(t.got / t.count * n) : 0;
-  const pills = cdPills(S.list.countdown);
   out.push(h('section', { class: 'hero' },
     bigTitle(S.list.title),
     h('p', { class: 'sub' }, t.count ? `${t.count} wants · ${t.got} got · ${listCur()}` : 'Nothing here yet.'),
     n ? h('div', { class: 'ticks', role: 'progressbar', 'aria-label': 'Items got', 'aria-valuemin': 0, 'aria-valuemax': t.count, 'aria-valuenow': t.got },
       Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '', style: '--i:' + i }))) : '',
-    pills.length ? h('div', { class: 'cds' }, pills.map((p) => h('span', { class: 'cd' }, p))) : '',
+    cdBox(),
     owner ? '' : h('p', { class: 'muted friendline' }, 'List by ' + (S.list.ownerName || 'someone') + '. Tick what you are buying, so nobody buys it twice.')));
 
   // owner tools: the two things used most stay in view; the rest folds away (phone first)
   if (owner) {
     out.push(h('div', { class: 'ownerbar' },
       h('button', { class: 'primary', on: { click: () => { S.editId = null; go('edit'); } } }, 'Add an item'),
-      h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : 'Share list')));
+      shareBtn('Share list')));
     const more = h('details', { class: 'ownertools' }, h('summary', {}, 'List settings'),
       h('button', { class: 'secondary', on: { click: () => { S.showRename = true; render(); } } }, 'Rename list'),
       h('div', { class: 'seg' },
         h('button', { 'aria-pressed': String(S.reorder), on: { click: () => { S.reorder = !S.reorder; render(); } } }, 'Reorder'),
         h('button', { on: { click: () => go('tags') } }, 'Tags')),
-      h('button', { class: 'secondary', on: { click: openCd } }, 'Countdowns' + (S.list.countdown && S.list.countdown.on ? ': ON' : '')),
+      cdBtn(),
       h('button', { class: 'secondary', on: { click: copyLink } }, S.copied ? 'Link copied ✓' : 'Copy share link'),
       h('label', { class: 'field' }, 'List currency (prices are typed in this)',
         h('select', { name: 'listcur', on: { change: (e) => D.saveCurrency(S.listId, S.list, e.target.value).then(render, (er) => say(friendlyError(er), true)) } },
@@ -851,7 +868,7 @@ function listScreenApp() {
     more.addEventListener('toggle', () => { S.toolsOpen = more.open; });
     out.push(more);
   } else {
-    out.push(h('div', { class: 'ownerbar' }, h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : 'Share this list')));
+    out.push(h('div', { class: 'ownerbar' }, shareBtn('Share this list')));
   }
   out.push(S.showAuth && !S.user ? '' : msgBox());
   if (!owner && S.list.items && S.list.order.length) {
@@ -866,38 +883,82 @@ function listScreenApp() {
       : 'The owner sees "someone" on items you tick. You can switch an item to your name (' + shownName() + ') in its popup.'));
   }
 
-  // tabs (+ ★ Featured when something is highlighted) and search
+  const tabs = listTabs(arr);
+  out.push(filterBar(arr, tabs, false));
+  const { shown, hidden } = visibleItems(arr);
+  const list = h('div', { class: 'grid-list' + (prefs.view === 'list' ? ' as-lines' : '') });
+  for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
+    list.append(h('div', { class: 'sec' }, h('h2', {}, g.title), h('span', { class: 'n' }, String(g.items.length)), h('span', { class: 'r' })),
+      h('ul', { class: 'grid' + (prefs.view === 'list' ? ' lines' : '') }, g.items.map((it) => (prefs.view === 'list' ? lineFor : tileFor)(it, cNow, owner))));
+  }
+  if (S.reorder && owner) out.push(reorderBar());
+  out.push(list, hiddenNote(hidden));
+  if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, emptyText(arr, owner)));
+  return out;
+}
+
+// =============================================================================================
+// Shared by BOTH layouts (App and Plain text), so a feature added here reaches both:
+// tabs, tag filter, search, which items show, highlight-first order, countdowns, Share, Reorder bar.
+// =============================================================================================
+function listTabs(arr) {
   const anyHl = arr.some((i) => i.hl && !i.got);
   const tabs = [['all', 'All'], ...(anyHl ? [['featured', '★ Featured']] : []), ...PRIORITIES.filter(([k]) => arr.some((i) => !i.got && i.priority === k)), ['got', 'Got']];
   if (!tabs.some(([k]) => k === S.tab)) S.tab = 'all';
-  out.push(h('div', { class: 'tools' },
+  return tabs;
+}
+const tabCount = (arr, k) => (k === 'got' ? arr.filter((i) => i.got) : k === 'featured' ? arr.filter((i) => i.hl && !i.got)
+  : arr.filter((i) => !i.got && (k === 'all' || i.priority === k))).length;
+function filterBar(arr, tabs, counts) {
+  return h('div', { class: 'tools' },
     h('nav', { class: 'tabs', 'aria-label': 'Filter' }, tabs.map(([k, label]) =>
-      h('button', { type: 'button', 'aria-pressed': String(S.tab === k), on: { click: () => { S.tab = k; render(); } } }, label))),
+      h('button', { type: 'button', 'aria-pressed': String(S.tab === k), on: { click: () => { S.tab = k; render(); } } }, counts ? label + ' (' + tabCount(arr, k) + ')' : label))),
     tagPicker(arr),
     h('label', { class: 'search' }, h('span', { class: 'vh' }, 'Search'),
       h('input', { type: 'search', name: 'q', 'data-keep': 'q', placeholder: 'Search', value: S.q, autocomplete: 'off', enterkeyhint: 'search',
-        on: { input: (e) => { S.q = e.target.value; render(); } } }))));
-
+        on: { input: (e) => { S.q = e.target.value; render(); } } })),
+    prefs.layout === 'app' ? h('div', { class: 'seg viewseg', role: 'group', 'aria-label': 'View' },
+      h('button', { type: 'button', 'aria-pressed': String(prefs.view !== 'list'), on: { click: () => setPrefs({ view: 'grid' }) } }, 'Grid'),
+      h('button', { type: 'button', 'aria-pressed': String(prefs.view === 'list'), on: { click: () => setPrefs({ view: 'list' }) } }, 'List')) : '');
+}
+// Items that show: the tab, then search + tag, then the friend's budget. Highlighted first in each section
+// (display only: the saved order stays, so un-highlighting puts an item back). Not while Reorder is on, so ▲ ▼ move what you see.
+function visibleItems(arr) {
   const inTab = S.tab === 'got' ? arr.filter((i) => i.got)
     : S.tab === 'featured' ? arr.filter((i) => i.hl && !i.got)
     : arr.filter((i) => !i.got && (S.tab === 'all' || i.priority === S.tab));
   const found = inTab.filter((i) => searchHit(i, S.q) && (!S.tagF || i.tags.some((t) => normTag(t) === S.tagF)));
-  const shown = found.filter(underBudget), hidden = found.length - shown.length;
-  // Highlighted items go first in their section. Only the display changes; the saved order stays,
-  // so un-highlighting puts an item back in its old place. (Off while reordering, so ▲ ▼ move what you see.)
+  const shown = found.filter(underBudget);
   if (!S.reorder) shown.sort((a, b) => (b.hl ? 1 : 0) - (a.hl ? 1 : 0));
-  const list = h('div', { class: 'grid-list' });
-  for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
-    list.append(h('div', { class: 'sec' }, h('h2', {}, g.title), h('span', { class: 'n' }, String(g.items.length)), h('span', { class: 'r' })),
-      h('ul', { class: 'grid' }, g.items.map((it) => tileFor(it, cNow, owner))));
-  }
-  out.push(list);
-  if (S.reorder && owner) out.splice(out.indexOf(list), 0, h('div', { class: 'reorderbar' },
-    h('span', {}, 'Hold an item, then drag it'),
-    h('button', { class: 'primary', on: { click: () => { S.reorder = false; render(); } } }, 'Done')));
-  if (hidden) out.push(h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ', h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')));
-  if (!shown.length && !hidden) out.push(h('p', { class: 'muted empty' }, S.q && S.tagF ? 'No item matches that search and tag.' : S.tagF ? 'No item in this tab has that tag.' : S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.'));
-  return out;
+  return { shown, hidden: found.length - shown.length };
+}
+const hiddenNote = (hidden) => (hidden ? h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ',
+  h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')) : '');
+const emptyText = (arr, owner) => (S.q && S.tagF ? 'No item matches that search and tag.' : S.tagF ? 'No item in this tab has that tag.'
+  : S.q ? 'No item matches that search.' : arr.length ? 'Nothing in this tab.' : owner ? 'Your list is empty. Tap Add an item.' : 'This list is empty.');
+function cdBox() {
+  const pills = cdPills(S.list.countdown);
+  return pills.length ? h('div', { class: 'cds' }, pills.map((p) => h('span', { class: 'cd' }, p))) : '';
+}
+const shareBtn = (label) => h('button', { class: 'secondary', on: { click: shareList } }, S.copied ? 'Link copied ✓' : label);
+const cdBtn = () => h('button', { class: 'secondary', on: { click: openCd } }, 'Countdowns' + (S.list.countdown && S.list.countdown.on ? ': ON' : ''));
+const reorderBar = () => h('div', { class: 'reorderbar' }, h('span', {}, 'Hold an item, then drag it'),
+  h('button', { class: 'primary', on: { click: () => { S.reorder = false; render(); } } }, 'Done'));
+
+// List view (App layout): one line per item, names first, for a quick overview. Same tap, star, tick and drag as tiles.
+function lineFor(it, c, owner) {
+  const { lead, claim, mine, taken } = leadFor(it, c, owner);
+  const flag = it.got ? ['got', 'got it'] : owner && claim ? ['mine', 'claimed'] : mine ? ['mine', 'you’re buying'] : taken ? ['taken', 'taken'] : null;
+  const store = storeName(firstLink(it)), price = priceLabel(it, '~');
+  const openIt = () => { S.sheetId = it.id; S.msg = ''; render(); };
+  const open = h('div', { class: 'open', role: 'button', tabindex: '0', 'aria-label': it.name + (flag ? ', ' + flag[1] : ''),
+    on: { click: openIt, keydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openIt(); } } } },
+    h('span', { class: 'lname' }, it.name, it.priority === 'must' && !it.got ? h('span', { class: 'lmust' }, ' must') : '', isNew(it) ? h('span', { class: 'newmark inl' }, 'new') : ''),
+    h('span', { class: 'lmeta' }, [price, store].filter(Boolean).join(' · '), flag ? h('span', { class: 'lflag ' + flag[0] }, flag[1]) : ''));
+  const li = h('li', { class: 'tile line' + (it.got ? ' got' : '') + (taken ? ' taken' : '') + (it.hl ? ' hlline' : ''), 'data-id': it.id },
+    stackFor(it, itemPics(it)), open, owner ? starBtn(it) : (it.hl ? h('span', { class: 'lstar', 'aria-label': 'highlighted' }, '★') : ''), owner ? '' : lead);
+  if (owner) armDrag(li);
+  return li;
 }
 
 // The popup's close button: an icon (not a font letter), so it looks the same in every font.
@@ -1045,13 +1106,14 @@ function listScreenText() {
   side.push(h('h1', {}, S.list.title), owner ? h('button', { class: 'link', on: { click: () => { S.showRename = true; render(); } } }, 'Rename list') : h('p', { class: 'muted friendline' }, 'List by ' + (S.list.ownerName || 'someone') + '. Tick what you are buying, so nobody buys it twice.'),
     h('div', { class: 'stat' }, h('span', { class: 'big' }, `${t.got} of ${t.count}`), h('span', { class: 'muted small' }, ' items got')),
     h('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': t.count, 'aria-valuenow': t.got },
-      h('div', { style: 'width:' + pct + '%' }), h('i', { style: 'left:calc((100% - 10px) * ' + (pct / 100) + ')' })));
+      h('div', { style: 'width:' + pct + '%' }), h('i', { style: 'left:calc((100% - 10px) * ' + (pct / 100) + ')' })),
+    cdBox(), shareBtn(owner ? 'Share list' : 'Share this list'));
   if (owner) {                                            // owner tools at the top
     side.push(h('button', { class: 'primary', on: { click: () => { S.editId = null; go('edit'); } } }, 'Add an item'),
       h('div', { class: 'seg' },
         h('button', { 'aria-pressed': String(S.reorder), on: { click: () => { S.reorder = !S.reorder; render(); } } }, 'Reorder'),
         h('button', { on: { click: () => go('tags') } }, 'Tags')),
-      h('button', { class: 'secondary', on: { click: copyLink } }, S.copied ? 'Link copied ✓' : 'Copy share link'));
+      h('button', { class: 'secondary', on: { click: copyLink } }, S.copied ? 'Link copied ✓' : 'Copy share link'), cdBtn());
     side.push(h('label', { class: 'field' }, 'List currency (prices are typed in this)',
       h('select', { name: 'listcur', on: { change: (e) => D.saveCurrency(S.listId, S.list, e.target.value).then(render, (er) => say(friendlyError(er), true)) } },
         Object.keys(CURRENCIES).map((c) => h('option', { value: c, selected: c === listCur() }, c)))));
@@ -1067,19 +1129,16 @@ function listScreenText() {
       ? 'You are a guest. The owner sees "someone" on items you tick. After you tick an item you can switch it to your name (' + shownName() + ', marked as guest), item by item. To leave and remove your ticks, use Account.'
       : 'The owner sees "someone" on items you tick. After you tick an item you can switch it to your name (' + shownName() + '), item by item. Change that name in Account.'));
   }
-  const tabs = [['all', 'All'], ...PRIORITIES, ['got', 'Got']];
   const arr = itemsArr();
-  const cnt = (k) => k === 'got' ? arr.filter((i) => i.got).length : arr.filter((i) => !i.got && (k === 'all' || i.priority === k)).length;
-  out.push(h('nav', { class: 'tabs', 'aria-label': 'Priority' }, tabs.map(([k, label]) =>
-    h('button', { type: 'button', 'aria-pressed': String(S.tab === k), on: { click: () => { S.tab = k; render(); } } }, prefs.layout === 'text' ? label + ' (' + cnt(k) + ')' : label))));
-  const inTab = S.tab === 'got' ? arr.filter((i) => i.got) : arr.filter((i) => !i.got && (S.tab === 'all' || i.priority === S.tab));
-  const shown = inTab.filter(underBudget), hidden = inTab.length - shown.length;
+  out.push(filterBar(arr, listTabs(arr), true));
+  if (S.reorder && owner) out.push(reorderBar());
+  const { shown, hidden } = visibleItems(arr);
   for (const g of groupItems({ order: shown.map((i) => i.id), items: Object.fromEntries(shown.map((i) => [i.id, i])) })) {
     out.push(h('div', { class: 'sec' }, h('span', { class: 'badge b-' + g.key }, g.title), h('span', { class: 'muted small' }, g.items.length + (g.items.length === 1 ? ' item' : ' items')), h('span', { class: 'rule' })));
-    g.items.forEach((it) => out.push(rowFor(it, cNow, cx, owner)));
+    out.push(h('div', { class: 'secrows' }, g.items.map((it) => { const row = rowFor(it, cNow, cx, owner); if (owner) armDrag(row); return row; })));
   }
-  if (hidden) out.push(h('p', { class: 'muted' }, hidden + (hidden === 1 ? ' item is' : ' items are') + ' over your budget and hidden. ', h('button', { class: 'link', on: { click: () => { S.budget = ''; render(); } } }, 'Show all')));
-  if (!shown.length && !hidden) out.push(h('p', { class: 'muted' }, owner ? 'Nothing here. Add an item above.' : 'Nothing here.'));
+  out.push(hiddenNote(hidden));
+  if (!shown.length && !hidden) out.push(h('p', { class: 'muted' }, emptyText(arr, owner)));
   return [topBar(right), h('div', { class: 'cols' }, h('aside', {}, side), h('div', { class: 'main' }, out))];
 }
 
@@ -1328,6 +1387,7 @@ function render() {
   content.push(sheetDialog(), cdDialog(), cdWarnDialog(), warnBox(), authDialog(), lookDialog(), fxConfirm(), renameDialog(), clearClaimDialog());
   if (prefs.effect && S.screen === 'list' && !fxStarted) { fxStarted = true; requestAnimationFrame(() => runEffect()); }
   const appList = S.screen === 'list' && S.panel === 'list' && prefs.layout === 'app';
+  root.toggleAttribute('data-owner', isOwner());          // the owner can hold items to drag them (no image menu on long press)
   root.dataset.view = appList ? 'app' : S.screen === 'list' && S.panel === 'list' && isOwner() ? 'owner' : 'other';
   // The page is rebuilt on every change. Remember what must survive: the focused box (+ caret) and the popup's scroll.
   const act = document.activeElement, keep = act && act.dataset && act.dataset.keep;

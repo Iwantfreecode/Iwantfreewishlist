@@ -38,19 +38,19 @@ button { cursor: pointer; }
 .tabs button { min-height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 500; font-size: calc(15px * var(--ts)); }
 .tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .row { display: flex; align-items: flex-start; gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--line); }
-.row .pic { order: 1; flex: none; margin: 0 14px 0 0; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--surface); }
-.row .pic.ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font: 400 calc(26px * var(--ts))/1 var(--display); }
-.row .thumb { order: 1; flex: none; position: relative; z-index: 0; isolation: isolate; width: 64px; height: 64px; padding: 0; margin: 0 14px 0 0; border: 0; background: none; border-radius: 10px; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
-.row .thumb .card { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); box-sizing: border-box; transform-origin: 50% 90%; will-change: transform; }
-.row .thumb .card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-user-drag: none; }
-.row .thumb .count { position: absolute; z-index: 200; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: calc(13px * var(--ts)); line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none; }
+:is(.row, .tile.line) .pic { order: 1; flex: none; margin: 0 14px 0 0; width: 64px; height: 64px; border-radius: 10px; object-fit: cover; background: var(--surface); }
+:is(.row, .tile.line) .pic.ph { display: flex; align-items: center; justify-content: center; color: var(--muted); font: 400 calc(26px * var(--ts))/1 var(--display); }
+:is(.row, .tile.line) .thumb { order: 1; flex: none; position: relative; z-index: 0; isolation: isolate; width: 64px; height: 64px; padding: 0; margin: 0 14px 0 0; border: 0; background: none; border-radius: 10px; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+:is(.row, .tile.line) .thumb .card { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); box-sizing: border-box; transform-origin: 50% 90%; will-change: transform; }
+:is(.row, .tile.line) .thumb .card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-user-drag: none; }
+:is(.row, .tile.line) .thumb .count { position: absolute; z-index: 200; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; font-size: calc(13px * var(--ts)); line-height: 1.3; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* The loop ring on a picture stack: fills while you pull at an end, turns solid when you can let go to loop */
-.row .thumb .loopind { position: absolute; z-index: 300; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: rgba(0,0,0,.62); color: #fff; opacity: 0; transform: scale(.85); transition: opacity .12s, transform .12s, background .12s; pointer-events: none; }
-.row .thumb .loopind svg { display: block; width: 100%; height: 100%; }
-.row .thumb .loopind .trk { stroke: currentColor; opacity: .3; }
-.row .thumb .loopind .bar { stroke: currentColor; transform: rotate(-90deg); transform-origin: 50% 50%; }
-.row .thumb .loopind.ready { background: var(--accent); color: var(--on-accent); transform: scale(1.12); }
-@media (prefers-reduced-motion: reduce) { .row .thumb .loopind { transition: none; } }
+:is(.row, .tile.line) .thumb .loopind { position: absolute; z-index: 300; left: 50%; top: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; background: rgba(0,0,0,.62); color: #fff; opacity: 0; transform: scale(.85); transition: opacity .12s, transform .12s, background .12s; pointer-events: none; }
+:is(.row, .tile.line) .thumb .loopind svg { display: block; width: 100%; height: 100%; }
+:is(.row, .tile.line) .thumb .loopind .trk { stroke: currentColor; opacity: .3; }
+:is(.row, .tile.line) .thumb .loopind .bar { stroke: currentColor; transform: rotate(-90deg); transform-origin: 50% 50%; }
+:is(.row, .tile.line) .thumb .loopind.ready { background: var(--accent); color: var(--on-accent); transform: scale(1.12); }
+@media (prefers-reduced-motion: reduce) { :is(.row, .tile.line) .thumb .loopind { transition: none; } }
 .row .body { order: 2; flex: 1; min-width: 0; }
 .row .tick { order: 3; flex: none; width: 44px; height: 44px; border: 0; background: none; display: flex; align-items: center; justify-content: center; margin: 0; }
 .row.owner .tick { order: 0; width: 28px; margin: 8px 0 0; }
@@ -513,3 +513,52 @@ input, select, textarea, .field input, .field select, .improw .impname, .improw 
 .tagpick.on select { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .tagpick.on::after { color: var(--on-accent); }
 .tagpick select option { color: initial; background: initial; }
+
+/* Grid / List switch (App layout) */
+.viewseg { flex: 0 0 auto; margin: 0; }
+.viewseg button { min-height: 44px; padding: 0 14px; }
+
+/* List view: one line per item */
+.grid.lines { display: block; }
+.tile.line { display: flex; align-items: center; gap: 4px; min-height: 60px; border-bottom: 1px solid var(--line); }
+.tile.line .open { flex: 1; min-width: 0; padding: 10px 0; }
+.tile.line .lname { display: block; font: 500 calc(19px * var(--ts))/1.25 var(--display); overflow-wrap: anywhere; }
+.tile.line .lmust { font: 700 calc(12px * var(--ts)) var(--mono); color: var(--accent-ink); }
+.tile.line .lmeta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; font: calc(14px * var(--ts)) var(--mono); color: var(--muted); }
+.tile.line .lflag { padding: 0 8px; border-radius: 999px; background: var(--surface); color: var(--ink); }
+.tile.line .lflag.mine, .tile.line .lflag.got { background: var(--accent); color: var(--on-accent); }
+.newmark.inl { position: static; display: inline-block; margin-left: 8px; vertical-align: middle; padding: 0 8px; }
+.tile.line.got .lname { text-decoration: line-through; color: var(--muted); }
+.tile.line.taken .lname { color: var(--muted); }
+.tile.line.hlline .lname { font-weight: 700; }
+.tile.line .lstar { width: 44px; text-align: center; color: var(--accent-ink); font-size: 18px; }
+#app[data-view="app"] .tile.line > .star, #app[data-view="app"] .tile.line > .tick, #app[data-view="app"] .tile.line > .drag { position: relative; right: auto; top: auto; flex: 0 0 44px; }
+#app[data-view="app"] .tile.line > .drag { color: var(--bg); }
+.tile.line.dragmode .ph { animation: none; }
+.tile.line.dragmode { animation: wiggle .35s ease-in-out infinite alternate; }
+
+/* Plain text rows: highlight star, "new", drag */
+.row.tx .star { flex: 0 0 auto; width: 36px; min-height: 36px; margin: -6px 4px -6px -6px; padding: 0; border: 0; background: none; color: var(--accent); font-size: 18px; line-height: 1; cursor: pointer; }
+.row.tx .star.on { color: var(--accent); }
+.row.tx .tstar { margin-right: 6px; color: var(--accent); }
+.newtag { color: var(--accent); font-size: .8em; }
+
+/* dragging (any layout): the floating item and the dashed gap */
+#app[data-owner] .tile, #app[data-owner] .secrows > .row { -webkit-touch-callout: none; }
+#app[data-owner] .tile img { -webkit-user-drag: none; }
+.dragging { position: fixed; z-index: 400; margin: 0; pointer-events: none; transition: none; opacity: .95; background: var(--bg); box-shadow: 0 20px 40px -12px rgb(0 0 0 / .5); }
+.tile.dragging { background: none; box-shadow: none; }
+.gap { border: 2px dashed var(--accent); border-radius: var(--r); background: color-mix(in oklch, var(--accent) 10%, transparent); }
+.row.arming, .tile.line.arming { transform: scale(.98); transition: transform .3s; }
+#app[data-owner] .secrows > .row { -webkit-user-select: none; user-select: none; }
+:root[data-layout="text"] .gap { border-radius: 0; }
+/* List view: the small picture stack sits first on each line */
+.tile.line .thumb, .tile.line .pic { order: 0; margin: 6px 12px 6px 0; }
+.tile.line .pic.ph { background: color-mix(in oklch, hsl(var(--h) 75% 58%) 24%, var(--bg)); color: color-mix(in oklch, hsl(var(--h) 75% 45%) 75%, var(--ink)); font-style: italic; }
+.tile.line.got .thumb, .tile.line.taken .thumb { opacity: .5; }
+/* Plain text: the search box, tag filter and Grid/List keep the square typed look */
+:root[data-layout="text"] .search input, :root[data-layout="text"] .tagpick select { border-radius: 0; border-color: var(--ink); font-family: var(--mono); }
+:root[data-layout="text"] .tagpick.on select { background: var(--accent); }
+:root[data-layout="text"] .tools { margin-top: 16px; }
+:root[data-layout="text"] .newtag { flex: none; margin-left: 8px; padding: 0 6px; border: 1px solid var(--accent); color: var(--accent); font-size: .75em; }
+:root[data-layout="text"] .cd { border-radius: 0; }
